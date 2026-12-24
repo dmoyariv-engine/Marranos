@@ -81,7 +81,7 @@ export const REGION5: MissionDef[] = [
     brief: ['El lago Berza está helado y las tropas {de} han montado el campamento justo encima. No os riais todavía.', 'Dejad que la naturaleza haga su trabajo. Y que la dinamita haga el suyo: ese hielo tiene un palmo de grosor.'],
     map: lago, crates: 0.25,
     foes: (c) => [army(c.foe, 1, c, facing(0, 30, [
-      foe('dinamitero', -4, -4, { ai: 'normal' }), foe('pirotecnico', 5, -3, { ai: 'normal' }), foe('espia', 9, -9, { ai: 'guardia' }), foe('asaltante', -10, -8, { ai: 'guardia' }), foe('cirujano', 1, -14, { ai: 'guardia' }), foe('bombardero', -2, -19, { ai: 'guardia' }), foe('francotirador', 28, -14, { ai: 'guardia' }),
+      foe('dinamitero', -4, -4, { ai: 'normal' }), foe('bombardero', 5, -3, { ai: 'guardia' }), foe('explorador', 9, -9, { ai: 'guardia' }), foe('asaltante', -10, -8, { ai: 'guardia' }), foe('cirujano', 1, -14, { ai: 'guardia' }), foe('artillero', -2, -19, { ai: 'guardia' }), foe('francotirador', 28, -14, { ai: 'guardia', sleep: 2 }),
     ]))],
     goals: [{ id: 'todos', kind: 'eliminar', text: 'Que no quede nadie en el lago.' }],
     challenge: { text: 'Que dos enemigos acaben en el agua.', ok: (l) => [...l.soaked].filter((i) => l.b.teams[l.b.pigs[i]!.team]!.side !== 0).length >= 2 },

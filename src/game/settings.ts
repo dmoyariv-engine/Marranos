@@ -44,3 +44,10 @@ export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void
   for (const f of subs) f(k);
 }
 export const resetSettings = (): void => { const d = defaults(); for (const k of Object.keys(d) as (keyof Settings)[]) setSetting(k, d[k] as never); };
+
+/** Vuelve a leer lo guardado, por si ha llegado de otro dispositivo. */
+export function reloadSettings(): void {
+  const l = load<Partial<Settings>>('opciones', () => ({}));
+  // La calidad gráfica depende del aparato, no de la persona.
+  for (const k of Object.keys(settings) as (keyof Settings)[]) if (k !== 'quality' && l[k] !== undefined && l[k] !== settings[k]) { settings[k] = l[k] as never; for (const f of subs) f(k); }
+}

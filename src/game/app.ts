@@ -20,9 +20,10 @@ import type { Chronicle } from './chronicle';
 import type { Ctx, Scene } from './ctx';
 import { Feats } from './feats';
 import { Input } from './input';
+import { cloud } from './cloud';
 import { Menus, type Page } from './menus';
 import { battleNews } from './report';
-import { settings } from './settings';
+import { reloadSettings, settings } from './settings';
 import { dailySetup, saveDaily, skirmishSpec, streak, today, type DailyRecord, type SkirmishSetup } from './skirmish';
 import { War } from './war';
 
@@ -81,6 +82,8 @@ export class App implements Ctx {
     await menus.prepare((k, w) => L.set(k, w));
     menus.show(titlePage(this));
     L.done();
+    // Solo se trae la partida de la nube con la portada delante, para no cambiar nada a mitad de algo.
+    void cloud(() => this.scene instanceof Menus && !!this.ui.querySelector('.portada'), () => { reloadSettings(); this.feats.reload(); this.war.reload(); this.title(); });
   }
 
   title(): void { this.open(() => titlePage(this)); }
@@ -123,7 +126,7 @@ export class App implements Ctx {
 
   playDaily(): void {
     const day = today(), { setup, seed } = dailySetup(day), spec = skirmishSpec(setup, seed), out = (): void => this.daily();
-    this.battle({ ...spec, title: spec.place(), sub: 'Batalla del día' }, (log) => {
+    this.battle({ ...spec, get title() { return spec.place(); }, sub: 'Batalla del día' }, (log) => {
       const { b } = log, mine = b.pigs.filter((p) => p.team === 0), left = mine.filter((p) => !p.dead), rec: DailyRecord = { day, won: log.won(0), rounds: b.round, left: left.length, hp: Math.round(left.reduce((a, p) => a + p.hp, 0)) };
       const best = saveDaily(rec), n = streak(); if (n >= 3) this.feats.give('diaria');
       const text = shareText(rec, mine.length), say = h('small', { role: 'status' });

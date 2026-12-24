@@ -53,7 +53,8 @@ Puercoslovaquia (nieve) e Isla de la Gran Trufa (volcán).
 - **Fin del turno:** se resuelven explosiones, caídas y muertes antes de pasar al siguiente.
 - **Agua:** nadar cansa y hace daño. En el mar abierto hay tiburones.
 - **Estados:** veneno, sueño, locura, fuego y camuflaje.
-- **Muerte en campaña:** los caídos vuelven degradados o se pierden para siempre, según la opción elegida al empezar.
+- **Muerte en campaña:** los caídos pasan una misión en la bodega (si se les lleva antes, salen con media vida) o se pierden
+  para siempre, según la opción elegida al empezar.
 - **Medallas:** por ganar, por no perder a nadie y por un reto propio de cada misión. Pagan los ascensos.
 
 ### Clases
@@ -105,7 +106,7 @@ línea o repeticiones no obliga a rehacer nada.
 | 1 | Simulación | Dos bandos de IA terminan una batalla completa sin gráficos |
 | 2 | Motor gráfico | Se ve y se maneja un marrano en un mapa que se rompe |
 | 3 | Batalla completa | HUD, todas las armas, vehículos e IA jugando de principio a fin |
-| 4 | Campaña | 25 misiones, instrucción, ascensos y guardado |
+| 4 | Campaña | 27 misiones, instrucción, ascensos y guardado |
 | 5 | Escaramuza | 2 a 4 bandos, generador de mapas y reto diario |
 | 6 | Sonido y humor | Efectos, música, voces, periódico y noticiarios |
 | 7 | Pulido | Equilibrado con simulaciones, rendimiento y accesibilidad |
