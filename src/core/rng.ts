@@ -56,3 +56,10 @@ export function hashString(s: string): number {
   h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
   return h >>> 0;
 }
+
+/** Azar sin estado: un número en [0, 1) para cada valor. */
+export function hash01(v: number): number {
+  let t = Math.imul(Math.floor(v * 1000) ^ 0x5f356495, 0x2c1b3c6d);
+  t ^= t >>> 13; t = Math.imul(t, 0x297a2d39); t ^= t >>> 16;
+  return (t >>> 0) / 4294967296;
+}
