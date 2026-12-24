@@ -9,7 +9,7 @@ import type { Battle } from '../sim/battle';
 import type { Mark } from '../sim/director';
 import { placeStructure } from '../sim/physics';
 import type { BattleMap, GameEvent, Pig, PigSetup } from '../sim/types';
-import { h, icon } from '../ui/dom';
+import { cramped, h, icon } from '../ui/dom';
 import { castFor } from './index';
 
 // ── El campo ─────────────────────────────────────────────────────────────────
@@ -162,12 +162,15 @@ export class Drill implements Coach {
   private readonly head = h('h3'); private readonly count = h('small'); private readonly said = h('p', { class: 'dice' }); private readonly text = h('p', { class: 'haz' }); private readonly hint = h('p', { class: 'pista oculto' });
   private readonly jump = h('button', { class: 'btn peq claro', onclick: () => this.skip() }, 'Saltar ejercicio');
   private readonly beads = h('div', { class: 'cuentas', 'aria-hidden': 'true' }, ...LESSONS.map(() => h('i')));
+  private readonly tab = h('button', { class: 'dobla', onclick: () => { this.fold(!this.shut); this.handy = this.shut; this.read = Infinity; } }, icon('flecha'));
   private readonly box: HTMLElement;
+  /** Cartel plegado, si lo ha plegado el jugador y cuánto queda para que se pliegue solo. */
+  private shut = false; private handy = false; private read = Infinity;
 
   constructor(private readonly s: BattleScreen, private readonly grade: Grade) {
     this.b = s.b; this.dev = s.ctx.input.device; grade.name = this.b.pigs[0]!.name;
     this.box = h('section', { class: 'leccion oculto', 'aria-live': 'polite', 'aria-label': 'Ejercicio' }, h('img', { alt: 'Sargento Morcón', src: s.ctx.studio.pig('espana', 'comando', 2, { act: 'senala' }) }),
-      h('div', { class: 'cabeza' }, this.count, this.head), this.said, this.text, this.hint, h('div', { class: 'pie' }, this.beads, this.jump));
+      h('div', { class: 'cabeza' }, this.count, this.head), this.said, this.text, this.hint, h('div', { class: 'pie' }, this.beads, this.jump), this.tab);
     s.hud.root.append(this.box);
     s.hud.root.dataset.aula = '0';
     s.hud.extra = () => this.b.zones.flatMap((z, id): Mark[] => (z.show ? [{ kind: z.id === 'andar' || z.id === 'saltar' ? 'llegar' : z.id === 'caja' || (z.id === 'tanque') ? 'recoger' : 'romper', what: 'zona', id, x: z.x, y: this.b.terrain.heightAt(z.x, z.z), z: z.z, r: z.r * 0.6, label: z.label }] : []));
@@ -199,6 +202,10 @@ export class Drill implements Coach {
     this.crate = b.addCrate({ kind: 'arma', x: at.x, z: at.z, weapon: 'bombardeo', amount: 1, tag: 'regalo' }, true).id;
   }
 
+  private fold(on: boolean): void { this.shut = on; this.box.classList.toggle('plegada', on); this.tab.setAttribute('aria-expanded', String(!on)); this.tab.setAttribute('aria-label', on ? 'Ver el ejercicio' : 'Plegar el cartel'); }
+  /** Enseña el cartel el tiempo de leerlo. */
+  private unfold(text: string): void { this.fold(false); this.handy = false; this.read = 3.5 + text.length * 0.06; }
+
   // ── Marcha de la clase ─────────────────────────────────────────────────────
 
   private open(i: number): void {
@@ -210,7 +217,7 @@ export class Drill implements Coach {
     this.jump.classList.toggle('oculto', i === EXAM); this.hint.classList.add('oculto');
     [...this.beads.children].forEach((c, k) => { c.className = k < i ? 'si' : k === i ? 'es' : ''; });
     if (i === EXAM) this.explain('llega');
-    this.paint(); this.s.ctx.sound.narrate(L.say, 'morcon'); this.s.ctx.sound.play('papel', { v: 0.6 });
+    this.unfold(L.todo); this.paint(); this.s.ctx.sound.narrate(L.say, 'morcon'); this.s.ctx.sound.play('papel', { v: 0.6 });
   }
   private zone(id?: string): void { for (const z of this.b.zones) z.show = z.id === id; }
 
@@ -251,7 +258,7 @@ export class Drill implements Coach {
 
   // ── Examen ─────────────────────────────────────────────────────────────────
 
-  private explain(k: Step): void { if (this.step === k) return; this.step = k; this.fill(this.text, STEPS[k]); }
+  private explain(k: Step): void { if (this.step === k) return; this.step = k; this.fill(this.text, STEPS[k]); if (!this.handy) this.unfold(STEPS[k]); }
 
   /** Llega el compañero y se cierra el turno: el examen empieza en el siguiente. */
   private summon(): void {
@@ -309,6 +316,8 @@ export class Drill implements Coach {
     if (this.i < 0) { this.open(this.grade.from); return; }
     if (!s.ses.paused) { this.t += dt; this.grade.time += dt; }
     if (s.ctx.input.device !== this.dev) this.paint();
+    // En pantallas pequeñas no estorba: se pliega tras leerlo o al preparar el disparo.
+    if (cramped() && !this.shut && ((!s.ses.paused && (this.read -= dt) <= 0) || b.charging)) this.fold(true);
     if (this.i === EXAM && this.called) { this.advise(); return; }
     // En clase no corre el reloj y la retirada se abrevia.
     if (b.phase === 'control') { b.clock = b.opt.turnTime; b.clockOn = false; }
@@ -322,7 +331,7 @@ export class Drill implements Coach {
     const L = LESSONS[this.i]!, p = this.pig;
     if (L.id === 'tanque') this.zone(p && p.vehicle >= 0 ? 'casa' : 'tanque');
     if (L.ok(this)) { this.pass(); return; }
-    if (!this.tipped && (this.t > 26 || (this.tries > 1 && this.t > 8))) { this.tipped = true; this.hint.classList.remove('oculto'); }
+    if (!this.tipped && (this.t > 26 || (this.tries > 1 && this.t > 8))) { this.tipped = true; this.hint.classList.remove('oculto'); this.unfold(L.todo + L.tip); }
   }
 
   dispose(): void { this.box.remove(); }

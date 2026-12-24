@@ -12,7 +12,7 @@ import type { GameEvent, Pig, SpeechCat, Team } from '../sim/types';
 import { chargeable } from '../sim/shooting';
 import { nearVehicle, VEHICLES } from '../sim/vehicles';
 import { badge, glyphSvg, insignia } from './badges';
-import { clear, h, icon, sausage } from './dom';
+import { clear, cramped, h, icon, sausage } from './dom';
 import { Radar } from './radar';
 import { ammoText, CAT_NAME } from './weaponInfo';
 import { Waypoints } from './waypoints';
@@ -40,6 +40,8 @@ export class Hud {
   private readonly vane: SVGSVGElement; private readonly windText = h('span', null, 'Calma');
   private readonly rows: { el: HTMLElement; bar: ReturnType<typeof sausage>; troop: HTMLElement; pts: HTMLElement | null; sig: string }[] = [];
   private readonly goals = h('ul', { class: 'objetivos' }); private goalSig = '';
+  private readonly goalTab = h('li', { class: 'plegar' }, h('button', { onclick: () => { this.foldGoals(!this.goalsShut); this.goalT = Infinity; } }, h('span', null, 'Objetivos'), icon('flecha')));
+  private goalsShut = false; private goalT = 0;
   private readonly radar: Radar; private readonly radarBox: HTMLElement;
   private readonly gun: { root: HTMLElement; img: HTMLImageElement; name: HTMLElement; info: HTMLElement; ammo: HTMLElement; sig: string };
   private readonly power: { root: HTMLElement; last: HTMLElement };
@@ -168,7 +170,7 @@ export class Hud {
   update(dt: number, aiming: boolean): void {
     const { b } = this.s, p = b.activePig, human = this.s.human;
     if (b.charging) this.peak = b.charge;
-    this.cardUpdate(p); this.clockUpdate(); this.teamsUpdate(); this.goalsUpdate(); this.gunUpdate(p, human); this.crossUpdate(p, human, aiming); this.hintsUpdate(p, human); this.touchUpdate(p, human);
+    this.cardUpdate(p); this.clockUpdate(); this.teamsUpdate(); this.goalsUpdate(dt); this.gunUpdate(p, human); this.crossUpdate(p, human, aiming); this.hintsUpdate(p, human); this.touchUpdate(p, human);
     this.platesUpdate(dt); this.worldUpdate(dt); this.mailUpdate(dt);
     const f = p ? this.s.view.posOf(p.id) : this.s.view.rig.cam.position, me = b.teams.find((t) => t.control === 'humano')?.side ?? 0;
     const marks = [...b.director.marks(), ...(this.extra?.() ?? [])];
@@ -226,10 +228,15 @@ export class Hud {
     });
   }
 
-  private goalsUpdate(): void {
+  /** En el móvil los objetivos se pliegan en una pestaña. */
+  private foldGoals(on: boolean): void { this.goalsShut = on; this.goals.classList.toggle('plegada', on); this.goalTab.firstElementChild!.setAttribute('aria-expanded', String(!on)); }
+
+  private goalsUpdate(dt: number): void {
     const o = this.s.b.director.objectives.filter((q) => q.state !== 'oculto'), sig = o.map((q) => `${q.id}${q.state}${q.have}`).join();
+    // Con el dedo se pliegan tras leerlos en el turno propio, y vuelven a abrirse si cambian.
+    if (this.s.human && !this.telegram && this.goalT < Infinity && (this.goalT += dt) > 6) { this.goalT = Infinity; if (cramped()) this.foldGoals(true); }
     if (sig === this.goalSig) return;
-    this.goalSig = sig; clear(this.goals);
+    this.goalSig = sig; clear(this.goals); this.goalT = 0; this.foldGoals(false); if (o.length) this.goals.append(this.goalTab);
     for (const q of o) this.goals.append(h('li', { class: q.state }, h('i', null, q.state === 'hecho' ? icon('ok') : q.state === 'fallado' ? icon('cruz') : null), h('span', null, q.text, q.need > 1 && q.state === 'activo' ? h('b', null, ` ${q.have}/${q.need}`) : null)));
   }
 
@@ -374,7 +381,7 @@ export class Hud {
     if (!m) return;
     const who = SPEAKERS[m.who] ?? SPEAKERS.cochinillo!;
     this.onTelegram?.(m.who, m.text);
-    const el = h('div', { class: 'telegrama toca', onclick: () => { if (this.telegram) this.telegram.t = 0; } }, h('img', { src: this.studio.pig(who.nation, who.cls, who.seed, { px: 200 }), alt: '' }), h('div', null, h('h3', null, who.name), h('p', null, m.text)));
+    const el = h('div', { class: 'telegrama toca', onclick: () => { if (this.telegram) this.telegram.t = 0; } }, h('img', { src: this.studio.pig(who.nation, who.cls, who.seed, { px: 200 }), alt: '' }), h('div', null, h('h3', null, who.name), h('p', null, m.text)), h('span', { class: 'cierra', 'aria-hidden': 'true' }, icon('cruz')));
     this.root.append(el); this.telegram = { el, t: 2.2 + m.text.length * 0.056 };
   }
 

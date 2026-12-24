@@ -195,6 +195,15 @@ kbd { font: 700 13px/1 var(--txt); display: inline-flex; align-items: center; ju
   .hud.dedos .arma { left: 14px; transform: none; } .hud.dedos .arma .chapa { width: 178px; } .hud.dedos .fuerza { left: 16px; bottom: 98px; width: 178px; transform: none; } .palanca { left: 88px; bottom: 146px; }
   .redondo.para { top: 192px; } .reloj.parado b::after { right: -6px; } .redondo.otro { right: 30px; bottom: 204px; } .redondo.finaliza { right: 122px; bottom: 98px; } .redondo.coche { right: 104px; bottom: 158px; } .hud.dedos .rapido { bottom: 40px; }
 }
+/* Objetivos en pestaña, solo con el dedo. */
+.objetivos .plegar { display: none; } .hud.dedos .objetivos .plegar { display: block; padding: 0; justify-self: start; } .plegar button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 12px 5px; color: inherit; font: inherit; font-weight: 700; } .plegar .ic { font-size: 13px; }
+.hud.dedos .objetivos.plegada li:not(.plegar) { display: none; } .objetivos.plegada .plegar .ic { transform: rotate(180deg); }
+.telegrama .cierra { position: absolute; right: 8px; top: 8px; font-size: 15px; color: var(--tinta2); } .telegrama h3 { padding-right: 18px; }
+@media (max-height: 500px) {
+  .hud.dedos .objetivos { left: 134px; top: 112px; max-width: 230px; }
+  .hud.dedos .fuerza { bottom: 88px; height: 18px; width: 230px; padding: 3px; }
+  .hud.dedos .telegrama { bottom: 12px; width: min(450px, calc(100vw - 380px)); min-width: 280px; } .telegrama img { width: 70px; height: 70px; margin-top: -8px; } .telegrama div { padding: 8px 14px 9px 9px; } .telegrama h3 { font-size: 15px; margin-bottom: 2px; } .telegrama p { font-size: 14px; line-height: 1.25; }
+}
 @media (max-height: 700px) { .rapido { bottom: 44px; } }
 @media (prefers-reduced-motion: reduce) { .reloj.prisa { animation: none; } .btn, .pieza, .ficha { transition: none; } }
 
@@ -409,7 +418,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 @keyframes caucho { from { transform: rotate(8deg) scale(2.4); opacity: 0; } }
 @media (max-width: 980px), (max-height: 620px) { .leccion .pie { gap: 8px; } .leccion .cuentas { gap: 3px; } .leccion .cuentas i { width: 7px; } .leccion .pie .btn { padding-left: 11px; padding-right: 9px; font-size: 13.5px; } }
 @media (max-width: 980px), (max-height: 620px) { .leccion { width: 300px; top: 104px; padding: 9px 13px 10px 10px; } .leccion h3 { font-size: 18px; } .leccion .haz { font-size: 15.5px; } .leccion .dice { font-size: 14px; } .leccion > img { width: 70px; height: 70px; } .leccion { grid-template-columns: 58px minmax(0, 1fr); } }
-@media (max-height: 500px) { .leccion { left: 236px; top: 10px; width: min(400px, calc(100vw - 480px)); } .leccion .dice { display: none; } }
+@media (max-height: 500px) { .leccion { left: 134px; top: 112px; width: 296px; } .leccion .dice, .leccion > img, .leccion .cabeza small { display: none; } .leccion .cabeza { grid-column: 1 / -1; padding-right: 34px; } .leccion .haz { font-size: 14.5px; line-height: 1.32; padding-top: 5px; } .leccion .pista { font-size: 13.5px; margin-top: 6px; padding: 5px 9px 6px; } .leccion .pie { margin-top: 5px; } .hud[data-aula=examen] .leccion .pie { display: none; } .leccion .dedo { width: 24px; height: 24px; } }
 @media (max-width: 760px) {
   .diploma { padding: 34px 32px 30px; } .cuerpo-diploma { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 14px; } .orla { width: 132px; height: 132px; } .cuerpo-diploma > div { width: 100%; }
   .diploma footer { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; } .diploma footer .caucho { order: -1; grid-column: 1 / -1; } .firma { min-width: 0; width: 100%; } .firma i { font-size: 17px; white-space: nowrap; }
@@ -419,4 +428,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
   .leccion { left: 12px; right: 12px; top: 26px; width: auto; } .leccion .dice { display: none; } .leccion .haz { padding-top: 4px; } .leccion .pie { margin-top: 7px; } .leccion::after { top: 6px; font-size: 20px; }
   .hud[data-aula=examen] .leccion { top: 230px; right: auto; width: 66vw; } .hud[data-aula=examen] .leccion .pie, .hud[data-aula=examen] .leccion > img, .hud[data-aula=examen] .leccion .cabeza small { display: none; } .hud[data-aula=examen] .leccion .cabeza { grid-column: 1 / -1; } .hud[data-aula=examen] .leccion .haz { font-size: 14px; }
 }
+/* Cartel plegado: queda el título, y toda la pestaña lo vuelve a abrir. */
+.dobla { position: absolute; right: 0; top: 0; width: 46px; height: 46px; display: grid; place-items: center; font-size: 17px; color: var(--tinta2); }
+.leccion .cabeza { padding-right: 34px; }
+.leccion.plegada { width: auto; max-width: 250px; right: auto; display: block; padding: 8px 46px 9px 13px; } .leccion.plegada > :not(.cabeza, .dobla), .leccion.plegada .cabeza small { display: none; } .leccion.plegada .cabeza { padding: 0; } .leccion.plegada h3 { font-size: 17px; }
+.leccion.plegada .dobla { inset: 0; width: 100%; height: 100%; justify-items: end; padding-right: 14px; } .leccion.plegada .dobla .ic { transform: rotate(180deg); }
+.leccion.plegada::after { font-size: 15px; top: 3px; right: 8px; padding: 3px 8px 5px; border-width: 3px; }
 @media (prefers-reduced-motion: reduce) { .leccion, .caucho, .leccion .pista { animation: none; } .leccion.hecha::after { transition: none; } }

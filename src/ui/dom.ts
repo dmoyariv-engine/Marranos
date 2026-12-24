@@ -77,3 +77,7 @@ export const add = (el: Element, ...kids: Kid[]): void => put(el, kids);
 /** Espera a que el navegador pinte. */
 export const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 export const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+
+const small = typeof matchMedia === 'function' ? matchMedia('(max-height: 500px), (max-width: 620px)') : null;
+/** Pantalla de móvil: los letreros se pliegan solos para dejar ver la batalla. */
+export const cramped = (): boolean => small?.matches ?? false;
