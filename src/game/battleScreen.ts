@@ -67,7 +67,7 @@ export class BattleScreen implements Scene {
   async load(): Promise<void> {
     const { ctx, spec } = this, L = new Loading(ctx.ui, spec.title, spec.sub);
     await nextFrame(); await nextFrame();
-    ctx.stage.setQuality(settings.quality);
+    ctx.stage.setQuality(settings.quality); const noise = ctx.sound.prepare();
     L.set(0.06, 'Levantando el terreno'); await nextFrame();
     const m = spec.make();
     L.set(0.2, 'Clavando estacas'); await nextFrame();
@@ -90,7 +90,8 @@ export class BattleScreen implements Scene {
     this.hud.show(false);
     ctx.ui.append(this.hud.root);
     this.menu = new WeaponMenu(ctx.studio, ctx.ui);
-    this.hud.onSpeech = (p, text) => ctx.sound.say(text, b.teams[p.team]!.nation, p.id);
+    this.hud.onSpeech = (p, text) => ctx.sound.say(text, b.teams[p.team]!.nation, p.id, view.posOf(p.id));
+    this.hud.onTelegram = (who, text) => ctx.sound.narrate(text, who);
     this.ses.hooks = { intent: () => this.intent(), on: (e) => this.on(e), busy: () => Math.hypot(ctx.input.move.x, ctx.input.move.y) > 0.2 };
     ctx.input.onAction = (a) => this.act(a);
     ctx.input.onDevice = (d) => this.hud.device(d);
@@ -100,7 +101,8 @@ export class BattleScreen implements Scene {
     this.apply();
     view.onThunder = () => ctx.sound.event({ t: 'clima', weather: 'lluvia' }, view);
     this.coach = spec.coach?.(this) ?? null;
-    ctx.sound.music(spec.music ?? 'batalla');
+    ctx.sound.music(spec.music ?? `batalla:${b.map.biome}`);
+    L.set(0.98, 'Afinando la banda'); await Promise.race([noise, new Promise((r) => { setTimeout(r, 2500); })]);
     // Un fotograma a oscuras para que el navegador prepare los materiales.
     this.ses.hold = true; this.intro(); this.ses.frame(1 / 60);
     L.set(1, 'Listos'); await nextFrame();

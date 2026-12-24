@@ -39,5 +39,5 @@ export function newsPage(app: App, n: News): Page {
       h('section', { class: 'esquelas' }, h('h2', null, n.obits.length ? 'Esquelas' : 'Ecos de sociedad'), ...(n.obits.length ? n.obits.slice(0, 5).map((o) => h('p', null, h('b', null, o.name), `, ${o.role}. ${o.text}`)) : [h('p', null, n.won ? 'Hoy no hay esquelas. El redactor de esta sección pide trabajo.' : 'Sin esquelas que publicar, de momento.')])),
       h('aside', { class: 'anuncio' }, h('b', null, n.ad.t), h('p', null, n.ad.d)))),
   h('div', { class: 'botones prensa-botones' }, ...buttons));
-  return { el, back: last.go, focus: buttons[0]!, music: n.won ? 'victoria' : 'derrota' };
+  return { el, back: last.go, focus: buttons[0]!, music: n.won ? `victoria:${n.nation}` : 'derrota' };
 }
