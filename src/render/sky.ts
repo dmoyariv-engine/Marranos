@@ -109,6 +109,9 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+/** Deja un modelo solo para dar sombra: la cámara no lo ve. */
+export function shadeOnly(m: THREE.Mesh): void { m.layers.set(1); m.castShadow = true; m.receiveShadow = false; }
+
 /** Cúpula, sol con sombras, luz ambiente y niebla. */
 export class Sky {
   readonly mesh: THREE.Mesh;
@@ -143,6 +146,7 @@ export class Sky {
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 2.2;
+    this.sun.shadow.camera.layers.enable(1);
   }
 
   addTo(scene: THREE.Scene): void {
@@ -183,6 +187,12 @@ export class Sky {
     old?.dispose();
     pm.dispose();
     return this.env;
+  }
+
+  /** Hasta dónde llega cada cascada de sombras: el mismo reparto que hace `SunLightShadow`. */
+  splits(cam: THREE.PerspectiveCamera): readonly [number, number] {
+    const n = cam.near, f = Math.min(this.sun.shadow.camera.far, cam.far);
+    return [((n + (f - n) / 2) + n * Math.sqrt(f / n)) / 2, f];
   }
 
   flash(k = 1): void { this.flashT = k; }

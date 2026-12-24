@@ -4,8 +4,23 @@ import { Noise2 } from '../core/noise';
 import type { BiomeDef } from '../data/biomes';
 import { Surf, SURF_COUNT, type Terrain } from '../sim/terrain';
 import { BUMP, G_UNI, patch } from './gfx';
+import { shadeOnly } from './sky';
 
 const CHUNK = 32;
+
+/** Triángulos de una rejilla de `s` × `s` casillas. */
+function gridIndex(s: number): THREE.BufferAttribute {
+  const w = s + 1, a = w * w > 65535 ? new Uint32Array(s * s * 6) : new Uint16Array(s * s * 6);
+  let k = 0;
+  for (let j = 0; j < s; j++) {
+    for (let i = 0; i < s; i++) {
+      const p = j * w + i;
+      a[k++] = p; a[k++] = p + w; a[k++] = p + 1;
+      a[k++] = p + 1; a[k++] = p + w; a[k++] = p + w + 1;
+    }
+  }
+  return new THREE.BufferAttribute(a, 1);
+}
 
 /** Rasgos de cada suelo: roca, hierba, brillo. */
 const TRAIT: readonly (readonly [number, number, number])[] = [
@@ -19,6 +34,7 @@ export class TerrainView {
   readonly tInfo: THREE.DataTexture;
   readonly uni: Record<string, THREE.IUniform>;
   private readonly chunks: { ci: number; cj: number; geo: THREE.BufferGeometry }[] = [];
+  private readonly dark: THREE.BufferGeometry;
   private readonly base: Uint8Array;
   private readonly info: Uint8Array;
   private readonly half16: Uint16Array;
@@ -59,7 +75,7 @@ export class TerrainView {
       uRing: { value: new THREE.Vector4(0, 0, 0, 0) }, uRingCol: { value: new THREE.Color('#ff5a2a') },
     };
     const mat = this.material();
-    const index = this.sharedIndex();
+    const index = gridIndex(CHUNK);
     for (let cj = 0; cj * CHUNK < n - 1; cj++) {
       for (let ci = 0; ci * CHUNK < n - 1; ci++) {
         const geo = new THREE.BufferGeometry();
@@ -69,29 +85,19 @@ export class TerrainView {
         geo.setIndex(index);
         const m = new THREE.Mesh(geo, mat);
         m.receiveShadow = true;
-        m.castShadow = true;
         this.group.add(m);
         this.chunks.push({ ci, cj, geo });
       }
     }
+    // La sombra se hace con un vértice de cada dos y en una sola pieza.
+    this.dark = new THREE.BufferGeometry();
+    this.dark.setAttribute('position', new THREE.BufferAttribute(new Float32Array(((n + 1) >> 1) ** 2 * 3), 3)); this.dark.setIndex(gridIndex((n - 1) >> 1));
+    const shade = new THREE.Mesh(this.dark, mat); shadeOnly(shade); shade.frustumCulled = false; shade.position.y = -0.04;
+    this.group.add(shade);
     this.refresh(0, 0, n - 1, n - 1);
     if (t.edge === 'vacio') this.buildSkirt();
     this.seen = t.version;
     t.dirty.length = 0;
-  }
-
-  private sharedIndex(): THREE.BufferAttribute {
-    const w = CHUNK + 1;
-    const a = new Uint16Array(CHUNK * CHUNK * 6);
-    let k = 0;
-    for (let j = 0; j < CHUNK; j++) {
-      for (let i = 0; i < CHUNK; i++) {
-        const p = j * w + i;
-        a[k++] = p; a[k++] = p + w; a[k++] = p + 1;
-        a[k++] = p + 1; a[k++] = p + w; a[k++] = p + w + 1;
-      }
-    }
-    return new THREE.BufferAttribute(a, 1);
   }
 
   private material(): THREE.MeshStandardMaterial {
@@ -202,6 +208,9 @@ export class TerrainView {
       pos.needsUpdate = nor.needsUpdate = true;
       c.geo.computeBoundingSphere();
     }
+    const D = this.dark.getAttribute('position') as THREE.BufferAttribute, dw = (n + 1) >> 1;
+    for (let j = j0 >> 1; j <= Math.min(dw - 1, (j1 + 1) >> 1); j++) for (let i = i0 >> 1; i <= Math.min(dw - 1, (i1 + 1) >> 1); i++) D.setXYZ(j * dw + i, t.vx(i * 2), H[j * 2 * n + i * 2]!, t.vx(j * 2));
+    D.needsUpdate = true;
     if (this.skirt && (i0 <= 1 || j0 <= 1 || i1 >= n - 2 || j1 >= n - 2)) this.fillSkirt();
   }
 

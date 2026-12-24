@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G_UNI, initShared, QUALITY, type Quality, type QualityId } from './gfx';
+import { DETAIL, G_UNI, initShared, QUALITY, type Quality, type QualityId } from './gfx';
 import { Post } from './post';
 import { Sky } from './sky';
 
@@ -20,7 +20,7 @@ export class Stage {
   adaptive = true;
 
   constructor(readonly canvas: HTMLCanvasElement, quality: QualityId) {
-    this.q = QUALITY[quality];
+    this.q = QUALITY[quality]; DETAIL.k = this.q.detail;
     initShared();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -37,7 +37,7 @@ export class Stage {
   /** Cambia la calidad entre batalla y batalla. */
   setQuality(id: QualityId): void {
     if (this.q.id === id) return;
-    this.q = QUALITY[id];
+    this.q = QUALITY[id]; DETAIL.k = this.q.detail;
     this.sky.dispose(this.scene); this.post.dispose();
     this.sky = new Sky(this.q.shadow, this.q.far); this.sky.addTo(this.scene);
     this.post = new Post(this.renderer, this.q.msaa);

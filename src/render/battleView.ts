@@ -90,7 +90,7 @@ export class BattleView {
     for (const v of b.vehicles) this.addCar(v.id);
     for (const p of b.pigs) {
       yield `Uniformando a ${p.name}`;
-      pigGeometry(b.teams[p.team]!.nation, p.cls, true);
+      pigGeometry(b.teams[p.team]!.nation, p.cls, 1);
       yield `Uniformando a ${p.name}`;
       this.addPig(p);
     }
@@ -297,7 +297,7 @@ export class BattleView {
     // A quién miran todos: al que lleva el turno o a lo que vuela.
     const shot = b.projectiles.find((q) => !q.dead && q.main);
     const focus = shot ? v1.set(shot.pos.x, shot.pos.y, shot.pos.z) : null;
-    const hideActive = this.rig.inside;
+    const hideActive = this.rig.inside, zoom = Math.tan((this.rig.cam.fov * Math.PI) / 360) / 0.554;
     for (const s of this.slots) {
       if (!s) continue;
       const { p, a, pos } = s;
@@ -311,7 +311,7 @@ export class BattleView {
       if (this.gaze) a.target = this.gaze(p.id);
       if (s.dying >= 0) { s.dying += dt; a.inflate = clamp((s.dying - 1.15) / 0.5, 0, 1); }
       a.update(s.s, {
-        dt, time, active: on && (b.phase === 'control' || b.phase === 'accion' || (b.phase === 'inicio' && b.turn > 0)), charge: on ? b.charge : 0, charging: on && b.charging, camera: cam,
+        dt, time, active: on && (b.phase === 'control' || b.phase === 'accion' || (b.phase === 'inicio' && b.turn > 0)), charge: on ? b.charge : 0, charging: on && b.charging, camera: cam, zoom,
         ground: (x, z, from) => b.floorAt(x, z, from),
         seat: car ? { x: car.v.seatPos.x, y: car.v.seatPos.y, z: car.v.seatPos.z, yaw: b.vehicles[p.vehicle]!.turret, pitch: b.vehicles[p.vehicle]!.gun } : null,
       });
@@ -333,6 +333,7 @@ export class BattleView {
 
     this.guideStep(active, dt, time);
     this.rig.update(dt);
+    this.props.cull(this.rig.cam, stage.sky);
     this.peek(active, dt);
     fx.update(dt, cam, b.terrain.water);
     this.grass.update(cam);
@@ -430,6 +431,7 @@ export class BattleView {
     this.terrain.dispose(); this.props?.dispose(); this.grass?.dispose(); this.fx.dispose();
     for (const s of this.slots) s?.a.dispose();
     const u = this.stage.post.final.uniforms; u.uTilt!.value = u.uScope!.value = u.uHurt!.value = 0;
+    G_UNI.uPeek.value.w = 0;
     void itemMaterial; void WHITE;
   }
 }

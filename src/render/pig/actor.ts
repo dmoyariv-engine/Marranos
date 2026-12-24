@@ -5,9 +5,11 @@ import type { ClassId } from '../../data/classes';
 import type { NationId } from '../../data/nations';
 import { weapon, type WeaponId } from '../../data/weapons';
 import type { Pig } from '../../sim/types';
+import { DETAIL } from '../gfx';
 import { itemMesh, objectItem, weaponItem, type Item } from '../items';
 import { propMaterial } from '../kit';
 import { propModel } from '../propModels';
+import { shadeOnly } from '../sky';
 import { pigGeometry } from './body';
 import { pigMaterial, pigUniforms } from './material';
 import { B, makeRig, REST } from './rig';
@@ -25,6 +27,8 @@ export interface ActorCtx {
   /** Altura del suelo bajo un punto, para apoyar las pezuñas. */
   ground?: (x: number, z: number, from: number) => number;
   camera?: THREE.Vector3;
+  /** Cuánto acerca el objetivo: 1 a simple vista, menos con la mira. */
+  zoom?: number;
   /** Asiento cuando va en un vehículo. */
   seat?: { x: number; y: number; z: number; yaw: number; pitch: number } | null;
 }
@@ -82,12 +86,17 @@ class Spring {
 type Grip = [number, number, number, number, number, number];
 
 /** Marrano en pantalla: malla, esqueleto, arma y toda su actuación. */
+/** Lo que ocupa un marrano en cualquier postura. */
+const BALL = new THREE.Sphere(new THREE.Vector3(0, 0.85, 0), 1.75);
+
 export class PigActor {
   readonly group = new THREE.Group();
   readonly bones: THREE.Bone[];
   readonly uni = pigUniforms();
-  private readonly near: THREE.SkinnedMesh;
-  private readonly far: THREE.SkinnedMesh;
+  /** El mismo marrano con tres niveles de detalle, y dos versiones que solo dan sombra. */
+  private readonly looks: readonly THREE.SkinnedMesh[];
+  private readonly shades: readonly THREE.SkinnedMesh[];
+  private lod = 0;
   private readonly arm: [Limb, Limb]; private readonly leg: [Limb, Limb];
   private readonly held = new THREE.Group();
   private item: Item | null = null;
@@ -121,15 +130,16 @@ export class PigActor {
     const rig = makeRig();
     this.bones = rig.bones;
     const mat = pigMaterial(this.uni);
-    const make = (far: boolean): THREE.SkinnedMesh => {
-      const m = new THREE.SkinnedMesh(pigGeometry(nation, cls, far), mat);
-      m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
+    const make = (lod: 0 | 1 | 2, shade = false): THREE.SkinnedMesh => {
+      const m = new THREE.SkinnedMesh(pigGeometry(nation, cls, lod), mat);
+      m.receiveShadow = true; if (shade) shadeOnly(m);
+      m.boundingSphere = BALL;
       m.bind(rig.skeleton, new THREE.Matrix4());
       return m;
     };
-    this.near = make(false); this.far = make(true);
-    this.group.add(rig.bones[0]!, this.near, this.far);
-    this.near.visible = false;
+    this.looks = [make(0), make(1), make(2)]; this.shades = [make(1, true), make(2, true)];
+    this.group.add(rig.bones[0]!, ...this.looks, ...this.shades);
+    this.detail(0);
     this.arm = [limb(this.bones, B.armL, B.foreL, B.handL), limb(this.bones, B.armR, B.foreR, B.handR)];
     this.leg = [limb(this.bones, B.legL, B.shinL, B.footL), limb(this.bones, B.legR, B.shinR, B.footR)];
     this.bones[0]!.add(this.held);
@@ -414,11 +424,13 @@ export class PigActor {
     b[B.venda]!.scale.setScalar(lost > 0.55 && !s.dying ? 1 : 0.0001);
 
     this.headPos.set(0, 1.55 * (s.bigHead ? 1.12 : 1) + rootY - w.sit * 0.2, 0).add(this.group.position);
-    if (c.camera) {
-      const d = c.camera.distanceTo(this.headPos), nearer = this.near.visible ? d < 10.5 : d < 9;
-      this.near.visible = nearer; this.far.visible = !nearer;
-    } else { this.near.visible = true; this.far.visible = false; }
+    const d = c.camera ? (c.camera.distanceTo(this.headPos) * (c.zoom ?? 1)) / DETAIL.k : 0;
+    this.detail(d < (this.lod === 0 ? 10.5 : 9) ? 0 : d < (this.lod === 2 ? 23 : 26) ? 1 : 2);
     this.first = false;
+  }
+  private detail(lod: number): void {
+    this.lod = lod;
+    this.looks.forEach((m, i) => { m.visible = i === lod; }); this.shades.forEach((m, i) => { m.visible = i === (lod ? 1 : 0); });
   }
   private plant = 0;
 
@@ -502,7 +514,7 @@ export class PigActor {
   }
   private lid = [0.7, 0.7]; private brow = [0, 0]; private jaw = 0;
 
-  dispose(): void { this.near.skeleton.dispose(); (this.near.material as THREE.Material).dispose(); }
+  dispose(): void { this.looks[0]!.skeleton.dispose(); (this.looks[0]!.material as THREE.Material).dispose(); }
 }
 
 const SNOT = new THREE.MeshStandardMaterial({ color: '#e8f7ff', transparent: true, opacity: 0.5, roughness: 0.08, metalness: 0, emissive: '#7fb4c8', emissiveIntensity: 0.25 });

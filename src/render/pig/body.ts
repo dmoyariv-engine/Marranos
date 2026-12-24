@@ -310,15 +310,15 @@ function base(wolf: boolean): Base {
 
 const cache = new Map<string, THREE.BufferGeometry>();
 
-/** Marrano completo de una nación y una clase: una sola malla. */
-export function pigGeometry(nation: NationId, cls: ClassId, far = false): THREE.BufferGeometry {
+/** Marrano completo de una nación y una clase: una sola malla. `lod`: 0 de cerca, 1 a media distancia, 2 de lejos y para las sombras. */
+export function pigGeometry(nation: NationId, cls: ClassId, lod: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   const wolf = nation === 'lobos', def = CLASSES[cls];
-  const key = `${nation}|${cls === 'jefe' ? 'jefe' : `${def.branch}${def.rank}`}|${far}`;
+  const key = `${nation}|${cls === 'jefe' ? 'jefe' : `${def.branch}${def.rank}`}|${lod}`;
   let g = cache.get(key);
   if (g) return g;
   const n = NATIONS[nation];
   const s = new Skin();
-  LOD.k = far ? 1.75 : 1; Kit.lod = far ? 1.8 : 1;
+  LOD.k = [1, 1.75, 2.7][lod]!; Kit.lod = [1, 1.8, 2.6][lod]!;
   const b = base(wolf);
   s.append(b.head); s.append(b.rest);
   jacket(s, rgb(n.coat), rgb(n.trim), wolf ? rgb('#efeaf6') : rgb(n.accent), wolf);

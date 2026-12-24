@@ -444,14 +444,17 @@ function markSoft(g: THREE.BufferGeometry, solids: readonly SolidSpec[]): void {
   g.setAttribute('aSoft', new THREE.BufferAttribute(out, 1));
 }
 
-export function propModel(id: PropId, variant = 0): PropModel {
-  const key = `${id}#${variant}`;
+/** `far`: la versión sencilla, para verla de lejos y para dar sombra. */
+export function propModel(id: PropId, variant = 0, far = false): PropModel {
+  const key = `${id}#${variant}${far ? '-' : ''}`;
   let m = cache.get(key);
   if (!m) {
+    Kit.lod = far ? 1.8 : 1;
     const k = new Kit(variant * 7 + id.length * 13 + id.charCodeAt(0));
     const spin = M[id](k, variant);
     k.ground(0.45, 0.66);
     const geo = k.build(); markSoft(geo, prop(id).solids);
+    Kit.lod = 1;
     m = { geo, ...(spin ? { spin } : {}) };
     cache.set(key, m);
   }

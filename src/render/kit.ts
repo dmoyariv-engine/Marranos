@@ -116,6 +116,14 @@ export class Kit {
   /** Caja con cantos matados, apoyada en su base (y = 0) y centrada en planta. */
   box(w: number, h: number, d: number, r = Math.min(w, h, d) * 0.12): this {
     const a = w / 2, b = h / 2, c = d / 2;
+    if (Kit.lod > 1) {
+      // De lejos no se distinguen los cantos: seis caras y listo.
+      const f = (nx: number, ny: number, nz: number, p: readonly P3[]): void => { const i = p.map((o) => this.v(o[0], o[1], o[2], nx, ny, nz)); this.idx.push(i[0]!, i[1]!, i[2]!, i[0]!, i[2]!, i[3]!); };
+      f(1, 0, 0, [[a, 0, c], [a, 0, -c], [a, h, -c], [a, h, c]]); f(-1, 0, 0, [[-a, 0, -c], [-a, 0, c], [-a, h, c], [-a, h, -c]]);
+      f(0, 0, 1, [[-a, 0, c], [a, 0, c], [a, h, c], [-a, h, c]]); f(0, 0, -1, [[a, 0, -c], [-a, 0, -c], [-a, h, -c], [a, h, -c]]);
+      f(0, 1, 0, [[-a, h, c], [a, h, c], [a, h, -c], [-a, h, -c]]); f(0, -1, 0, [[-a, 0, -c], [a, 0, -c], [a, 0, c], [-a, 0, c]]);
+      return this;
+    }
     r = Math.min(r, a * 0.95, b * 0.95, c * 0.95);
     const id: number[][] = [];
     for (let i = 0; i < 8; i++) {
@@ -145,7 +153,7 @@ export class Kit {
 
   /** Superficie de revolución. `smooth`: sin aristas entre tramos. */
   lathe(pts: readonly (readonly [number, number])[], seg = 12, smooth = false, squash = 1): this {
-    if (Kit.lod > 1 && seg > 7) seg = Math.max(6, Math.round(seg / Kit.lod));
+    if (Kit.lod > 1 && seg > 5) seg = Math.max(5, Math.min(seg, Math.round(seg / Kit.lod + 0.5)));
     const nrm = pts.slice(1).map((p, i) => {
       const q = pts[i]!, dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1;
       return [dy / l, -dx / l] as const;
@@ -195,7 +203,7 @@ export class Kit {
 
   /** Elipsoide liso. */
   ball(rx: number, ry = rx, rz = rx, detail = 2): this {
-    if (Kit.lod > 1) detail = Math.max(0, detail - 1);
+    if (Kit.lod > 1) detail = Math.max(0, detail - (Kit.lod > 2 ? 2 : 1));
     const { v, f } = ico(detail);
     const b = this.pos.length / 3;
     for (let i = 0; i < v.length; i += 3) this.v(v[i]! * rx, v[i + 1]! * ry, v[i + 2]! * rz, v[i]! / rx, v[i + 1]! / ry, v[i + 2]! / rz);
@@ -205,7 +213,7 @@ export class Kit {
 
   /** Bulto irregular: follaje, rocas, humo sólido. `flat` lo deja facetado. */
   blob(rx: number, ry: number, rz: number, rough = 0.2, freq = 1.6, detail = 2, o: { flat?: boolean; top?: string; floor?: number } = {}): this {
-    if (Kit.lod > 1) detail = Math.max(1, detail - 1);
+    if (Kit.lod > 1) detail = Math.max(1, detail - (Kit.lod > 2 ? 2 : 1));
     const { v, f } = ico(detail);
     const s = this.rng.range(0, 90);
     const p: number[] = [];

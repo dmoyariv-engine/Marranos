@@ -195,6 +195,7 @@ kbd { font: 700 13px/1 var(--txt); display: inline-flex; align-items: center; ju
   .hud.dedos .arma { left: 14px; transform: none; } .hud.dedos .arma .chapa { width: 178px; } .hud.dedos .fuerza { left: 16px; bottom: 98px; width: 178px; transform: none; } .palanca { left: 88px; bottom: 146px; }
   .redondo.para { top: 192px; } .reloj.parado b::after { right: -6px; } .redondo.otro { right: 30px; bottom: 204px; } .redondo.finaliza { right: 122px; bottom: 98px; } .redondo.coche { right: 104px; bottom: 158px; } .hud.dedos .rapido { bottom: 40px; }
 }
+@media (max-height: 700px) { .rapido { bottom: 44px; } }
 @media (prefers-reduced-motion: reduce) { .reloj.prisa { animation: none; } .btn, .pieza, .ficha { transition: none; } }
 
 /* ── Hojas, opciones, carga ─────────────────────────────────────────────── */

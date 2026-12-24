@@ -14,11 +14,15 @@ export type QualityId = 'baja' | 'media' | 'alta';
 export interface Quality {
   id: QualityId;
   dpr: number; shadow: number; msaa: number; grass: number; particles: number; bloom: boolean; far: number; lights: number;
+  /** Multiplica la distancia hasta la que los modelos se ven con todo su detalle. */
+  detail: number;
 }
+/** Detalle en uso; lo fija el escenario según la calidad. */
+export const DETAIL = { k: 1 };
 export const QUALITY: Record<QualityId, Quality> = {
-  baja: { id: 'baja', dpr: 1, shadow: 1024, msaa: 0, grass: 0.35, particles: 900, bloom: true, far: 70, lights: 1 },
-  media: { id: 'media', dpr: 1.25, shadow: 1536, msaa: 4, grass: 0.75, particles: 1800, bloom: true, far: 95, lights: 2 },
-  alta: { id: 'alta', dpr: 2, shadow: 2048, msaa: 4, grass: 1, particles: 3200, bloom: true, far: 120, lights: 3 },
+  baja: { id: 'baja', dpr: 1, shadow: 1024, msaa: 0, grass: 0.35, particles: 900, bloom: true, far: 70, lights: 1, detail: 0.7 },
+  media: { id: 'media', dpr: 1.25, shadow: 1536, msaa: 4, grass: 0.75, particles: 1800, bloom: true, far: 95, lights: 2, detail: 1 },
+  alta: { id: 'alta', dpr: 2, shadow: 2048, msaa: 4, grass: 1, particles: 3200, bloom: true, far: 120, lights: 3, detail: 1.35 },
 };
 
 // ── Ruido que se repite sin costuras ─────────────────────────────────────────
