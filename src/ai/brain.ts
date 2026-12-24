@@ -1,4 +1,4 @@
-import { aimDir, clamp, dirToYaw, dist2, TAU, v3, type Vec3 } from '../core/math';
+import { aimDir, angleDiff, clamp, dirToYaw, dist2, TAU, v3, yawToDir, type Vec3 } from '../core/math';
 import type { Rng } from '../core/rng';
 import { CLASSES } from '../data/classes';
 import { prop } from '../data/props';
@@ -156,7 +156,7 @@ export class Brain {
   }
 
   /** Decide el turno. Es un generador para repartir el trabajo entre fotogramas. */
-  *think(p: Pig, lv: Level, freeOnly = false): Generator<void, Plan> {
+  *think(p: Pig, lv: Level, freeOnly = false, moved = false): Generator<void, Plan> {
     const { b, nav, rng } = this;
     const none: Plan = { kind: 'pasar', weapon: null, path: [], target: -1, yaw: p.yaw, pitch: 0, power: 0, strike: null, score: 0 };
     const foes = this.foes(p), { hit, go } = this.goals(p), mine = b.teams[p.team]!.side === 0;
@@ -168,14 +168,16 @@ export class Brain {
       const v = b.vehicles[p.vehicle]!;
       let best: Option | null = null;
       for (const w of b.weapons(p)) {
-        const o = this.fromVehicle(p, v, w, foes, hit);
+        const o = this.fromVehicle(p, v, w, foes, lv, hit);
         yield;
         if (o && (!best || o.score > best.score)) best = o;
       }
+      // Con ruedas, primero acercarse: de lejos no se acierta y de cerca se asusta más.
+      const to = best ? best.spot ?? b.pigs[best.target]?.pos ?? focus : focus, rolls = VEHICLES[v.kind].speed > 0;
+      const roll: Plan = { ...none, kind: 'avanza', path: [{ x: to.x, z: to.z, y: p.pos.y }], target: foes[0]?.id ?? -1, score: 1 };
+      if (rolls && !moved && p.ai !== 'guardia' && p.ai !== 'quieto' && b.clock > 14 && dist2(to.x, to.z, v.pos.x, v.pos.z) > 24) return roll;
       if (best && best.score > 4) return { ...none, ...best, kind: 'ataque' };
-      if (VEHICLES[v.kind].speed > 0) {
-        return { ...none, kind: 'avanza', path: [{ x: focus.x, z: focus.z, y: p.pos.y }], target: foes[0]?.id ?? -1, score: 1 };
-      }
+      if (rolls) return roll;
       return { ...none, kind: 'vehiculo' };
     }
 
@@ -200,7 +202,7 @@ export class Brain {
     const lead = (k: number): number => { let v = 0; for (const f of back) if (f.cost[reach.start]! < Infinity) v = Math.max(v, f.cost[reach.start]! - Math.min(f.cost[k]!, 60)); return v * pull; };
     if (back.length) yield;
     const cells = rush ? [] : this.candidates(p, reach, foes, focus, lv);
-    if (pull && !rush) for (const f of back) { let bk = -1, bc = Infinity; for (let k = 0; k < f.cost.length; k++) if (reach.cost[k]! < walk && f.cost[k]! < bc) { bc = f.cost[k]!; bk = k; } if (bk >= 0 && !cells.includes(bk)) cells.push(bk); }
+    if (pull && !rush) for (const f of back) { let bk = -1, bc = Infinity; for (let k = 0; k < f.cost.length; k++) if (reach.cost[k]! < walk && f.cost[k]! < bc && !nav.wet[k]) { bc = f.cost[k]!; bk = k; } if (bk >= 0 && !cells.includes(bk)) cells.push(bk); }
     const arms = b.weapons(p).filter((w) => b.usable(p, w) && (weapon(w).ai ?? 0) > 0 && (!freeOnly || weapon(w).free));
     let best: { o: Option; cell: number } | null = null;
     for (const cell of cells) {
@@ -264,6 +266,16 @@ export class Brain {
     return { ...none, kind: 'avanza', path: nav.path(far, k), score: 2 };
   }
 
+  /** Camino a lo seco más cercano, para el que ha acabado a remojo. */
+  shore(p: Pig): { x: number; z: number; y: number }[] {
+    const { nav } = this;
+    nav.refresh(p.team, p.id);
+    const r = nav.flood(p.pos.x, p.pos.z, 40);
+    let to = -1, tc = Infinity;
+    for (let k = 0; k < r.cost.length; k++) if (r.cost[k]! < tc && !nav.wet[k] && nav.w[k]! < 5) { tc = r.cost[k]!; to = k; }
+    return to < 0 ? [] : nav.path(r, to);
+  }
+
   /** Casilla desde la que se sube a un vehículo, o -1. */
   private beside(r: Reach, v: Vehicle): number {
     const { nav } = this, c = nav.cell(v.pos.x, v.pos.z);
@@ -293,7 +305,7 @@ export class Brain {
     for (const c of b.crates) {
       if (c.dead || c.kind === 'objetivo') continue;
       const k = nav.cell(c.pos.x, c.pos.z);
-      if (r.cost[k]! < Infinity && out.length < lv.cells) out.push(k);
+      if (r.cost[k]! < Infinity && !nav.wet[k] && out.length < lv.cells) out.push(k);
     }
     // El resto, por sorteo con preferencia por las que ven algo o están a media distancia.
     let guard = 0;
@@ -434,6 +446,8 @@ export class Brain {
       }
 
       case 'strike': {
+        // Nada de aviones hasta la tercera ronda: al empezar, los pelotones están apiñados y sería una carnicería.
+        if (b.round < 3 && b.teams[p.team]!.difficulty < 3) break;
         const f0 = foes[0]!;
         for (const f of foes) {
           const { x, y, z } = f.pos;
@@ -572,7 +586,7 @@ export class Brain {
     return end ? { yaw, pitch, power: 1, x: end.x, y: end.y, z: end.z } : null;
   }
 
-  private fromVehicle(p: Pig, v: Vehicle, id: WeaponId, foes: Pig[], hits: Hit[] = []): Option | null {
+  private fromVehicle(p: Pig, v: Vehicle, id: WeaponId, foes: Pig[], lv: Level, hits: Hit[] = []): Option | null {
     const { b } = this;
     const u: WeaponUse = weapon(id).use;
     if (!b.usable(p, id)) return null;
@@ -600,7 +614,9 @@ export class Brain {
           if (pt < d.gun[0] || pt > d.gun[1]) continue;
           const s = this.lob(p, v.pos, id, u.proj, u, f.pos, pt, mouth);
           if (!s) continue;
-          const val = blastValue(b, p, null, s.x, s.y, s.z, wide(u.proj)) * (weapon(id).ai ?? 1);
+          // Lo que se desvía el tiro a esa distancia frente a lo que cubre la explosión.
+          const sure = clamp((u.proj.boom.r + 1) / (dist * (lv.aim * 0.8 + lv.power)), 0.25, 1);
+          const val = blastValue(b, p, null, s.x, s.y, s.z, wide(u.proj)) * (weapon(id).ai ?? 1) * sure;
           if (val > score) { score = val; pitch = pt; power = s.power; yaw = s.yaw; }
         }
       } else if (u.kind === 'gun') {
@@ -685,6 +701,44 @@ export class Brain {
   }
 
   nearVehicle(p: Pig): Vehicle | null { return nearVehicle(this.b, p); }
+
+  /** Rumbo para conducir hacia un sitio esquivando muros, cuestas y agua honda. */
+  heading(v: Vehicle, x: number, z: number): number {
+    const want = dirToYaw(x - v.pos.x, z - v.pos.z);
+    let best = want, bs = -Infinity;
+    for (const o of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7]) {
+      // Seguir como se iba pesa un poco: así no duda entre izquierda y derecha.
+      const s = this.free(v, want + o) - Math.abs(o) * 1.6 - Math.abs(angleDiff(v.yaw, want + o)) * 0.5;
+      if (s > bs) { bs = s; best = want + o; }
+    }
+    return best;
+  }
+
+  /** Metros libres (hasta 8) saliendo en un rumbo. */
+  private free(v: Vehicle, yaw: number): number {
+    const { b } = this, d = VEHICLES[v.kind], dir = yawToDir(yaw), t = b.terrain;
+    const nose = d.hz * 0.9;
+    let h = v.pos.y;
+    for (let s = 0; s <= 8; s++) {
+      const px = v.pos.x + dir.x * (s + nose), pz = v.pos.z + dir.z * (s + nose);
+      if (!t.inside(px, pz, 1)) return s;
+      const g = d.floats ? Math.max(t.heightAt(px, pz), t.water - 0.8) : t.heightAt(px, pz);
+      if (g - h > (s ? 0.85 : nose * 0.9) || (!d.floats && t.water - g > 1)) return s;
+      h = g;
+      if (!s) continue;
+      const cx = v.pos.x + dir.x * s, cz = v.pos.z + dir.z * s;
+      for (const q of b.solids.near(cx, cz, d.hz + 0.2)) {
+        if (q.id === v.solid || q.pass || q.y > g + d.h || q.y + q.h < g + 0.55) continue;
+        const dx = cx - q.x, dz = cz - q.z, cil = q.kind === 'cil';
+        const u = Math.max(0, Math.abs(dx * q.c - dz * q.s) - (cil ? 0 : q.hx)), w = Math.max(0, Math.abs(dx * q.s + dz * q.c) - (cil ? 0 : q.hz));
+        if (Math.hypot(u, w) > d.hx + 0.2 + (cil ? q.hx : 0)) continue;
+        const st = q.owner >= 0 ? b.structures[q.owner] : null;
+        if (st && st.maxHp > 0 && st.maxHp <= 45 && !prop(st.prop).boom) continue;
+        return s - 1;
+      }
+    }
+    return 8;
+  }
 }
 
 /** Las armas que se dividen cubren más: se valoran con una explosión equivalente. */

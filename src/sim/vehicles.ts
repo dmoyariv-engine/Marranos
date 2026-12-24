@@ -3,6 +3,7 @@ import { prop } from '../data/props';
 import { INF, type Inventory } from '../data/weapons';
 import { G, PIG_H, type Battle } from './battle';
 import { damageStructure, explode, hurtPig, launch } from './combat';
+import type { Solid } from './solids';
 import type { Intent, Pig, Vehicle, VehicleKind } from './types';
 
 export interface VehicleDef {
@@ -165,23 +166,28 @@ function advance(b: Battle, v: Vehicle, dt: number): void {
   // Pendientes imposibles y agua honda.
   if ((h1 - h0) / Math.abs(lead) > 0.95) { v.vel = 0; return; }
   if (!d.floats && t.water - h1 > 1.1) { v.vel = 0; return; }
+  // Choque aproximado: tres círculos a lo largo del casco. Devuelve cuánto se mete en el sólido.
+  const bite = (q: Solid, x: number, z: number): number => {
+    let m = 0;
+    for (const o of [-0.6, 0, 0.6]) {
+      const dx = x + dir.x * d.hz * o - q.x, dz = z + dir.z * d.hz * o - q.z, cil = q.kind === 'cil';
+      const u = Math.abs(dx * q.c - dz * q.s) - (cil ? 0 : q.hx), w = Math.abs(dx * q.s + dz * q.c) - (cil ? 0 : q.hz);
+      // Distancia con signo: metido hasta dentro también cuenta que se está saliendo.
+      m = Math.max(m, d.hx + (cil ? q.hx : 0) - Math.hypot(Math.max(0, u), Math.max(0, w)) - Math.min(0, Math.max(u, w)));
+    }
+    return m;
+  };
   for (const q of [...b.solids.near(nx, nz, d.hz + 0.3)]) {
     if (q.id === v.solid || q.y > v.pos.y + d.h || q.y + q.h < v.pos.y + 0.55) continue;
-    // Choque aproximado: dos círculos a lo largo del casco contra el sólido.
-    let touch = false;
-    for (const o of [-0.6, 0, 0.6]) {
-      const cx = nx + dir.x * d.hz * o, cz = nz + dir.z * d.hz * o;
-      const dx = cx - q.x, dz = cz - q.z;
-      const u = Math.max(0, Math.abs(dx * q.c - dz * q.s) - (q.kind === 'cil' ? 0 : q.hx));
-      const w = Math.max(0, Math.abs(dx * q.s + dz * q.c) - (q.kind === 'cil' ? 0 : q.hz));
-      if (Math.hypot(u, w) < d.hx + (q.kind === 'cil' ? q.hx : 0)) { touch = true; break; }
-    }
-    if (!touch) continue;
+    const deep = bite(q, nx, nz);
+    if (deep <= 0) continue;
     if (q.owner >= 0) {
       const st = b.structures[q.owner]!;
       const pr = prop(st.prop);
       if (st.maxHp > 0 && st.maxHp <= 45 && !pr.boom) { damageStructure(b, st, 999, v.driver); v.vel *= 0.7; continue; }
     }
+    // Si ya estaba pegado (al girar, o por otro vehículo) y se está separando, que siga.
+    if (deep < bite(q, v.pos.x, v.pos.z) - 1e-6) continue;
     v.vel = 0;
     return;
   }

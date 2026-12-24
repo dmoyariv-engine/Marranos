@@ -75,14 +75,19 @@ export function stepStructures(b: Battle): void {
 
 /** Rumbo a la orilla más cercana, o null si no hay tierra a la vista. */
 export function shoreDir(b: Battle, x: number, z: number): { x: number; z: number; d: number } | null {
-  let best: { x: number; z: number; d: number } | null = null;
+  const t = b.terrain;
+  let best: { x: number; z: number; d: number } | null = null, soft = false;
   for (let k = 0; k < 20; k++) {
     const a = (k / 20) * TAU, cx = Math.cos(a), cz = Math.sin(a);
-    const max = best ? best.d : 60;
+    const max = best && soft ? best.d : 60;
     for (let d = 0.8; d < max; d += 0.8) {
       const px = x + cx * d, pz = z + cz * d;
-      if (!b.terrain.inside(px, pz, 1)) break;
-      if (b.terrain.waterDepth(px, pz) < 0.6) { best = { x: cx, z: cz, d }; break; }
+      if (!t.inside(px, pz, 1)) break;
+      if (t.waterDepth(px, pz) >= 0.35) continue;
+      // Mejor una playa que un talud del que se resbala, aunque pille algo más lejos.
+      const easy = t.slopeAt(px, pz) < 1 && t.slopeAt(px + cx * 0.8, pz + cz * 0.8) < 1;
+      if (easy ? !soft || !best || d < best.d : !soft && (!best || d < best.d)) { best = { x: cx, z: cz, d }; soft = easy; }
+      if (easy) break;
     }
   }
   return best;
@@ -270,6 +275,7 @@ function water(b: Battle, p: Pig): void {
   if (!t.inside(p.pos.x, p.pos.z) && t.edge === 'vacio') return;
   if (b.map.waterKind === 'lava') {
     b.emit({ t: 'chapoteo', x: p.pos.x, y: t.water, z: p.pos.z, big: 1.2 });
+    if (p.dying) { b.kill(p, 'lava', false); return; }
     hurtPig(b, p, 35, { by: p.attacker, cause: 'lava' });
     const s = shoreDir(b, p.pos.x, p.pos.z);
     p.pos.y = t.water;
@@ -288,6 +294,9 @@ function water(b: Battle, p: Pig): void {
   }
 }
 
+/** Altura sobre el agua a la que llega un marrano a nado para trepar. */
+export const CLIMB = 1.35;
+
 function swim(b: Battle, p: Pig, dt: number, ctrl: Intent | null): void {
   const t = b.terrain;
   const safe = CLASSES[p.cls].swimmer === true || p.trait === 'nadador';
@@ -298,7 +307,8 @@ function swim(b: Battle, p: Pig, dt: number, ctrl: Intent | null): void {
     if (m > 0.08) { dx = ctrl.mx / Math.max(1, m); dz = ctrl.mz / Math.max(1, m); p.yaw = turnToward(p.yaw, dirToYaw(dx, dz), 6 * dt); }
     p.pitch = ctrl.pitch;
   } else {
-    if (p.panicYaw === 0 || Math.floor(p.stateT * 2) !== Math.floor((p.stateT - dt) * 2)) {
+    // Ya en la orilla no se cambia de idea: cuesta arriba hasta donde se pueda estar de pie.
+    if (p.panicYaw === 0 || (t.waterDepth(p.pos.x, p.pos.z) > 0.5 && Math.floor(p.stateT * 2) !== Math.floor((p.stateT - dt) * 2))) {
       const s = shoreDir(b, p.pos.x, p.pos.z);
       if (!s) { b.kill(p, 'agua', false); return; }
       p.panicYaw = dirToYaw(s.x, s.z);
@@ -319,17 +329,29 @@ function swim(b: Battle, p: Pig, dt: number, ctrl: Intent | null): void {
   p.swimAcc += dt;
   if (p.swimAcc >= 1) {
     p.swimAcc -= 1;
-    if (!safe) {
+    if (!safe && t.waterDepth(p.pos.x, p.pos.z) > 0.5) {
       const n = ctrl ? (p.swimT < 3.1 ? 2 : Math.min(12, 2 + (p.swimT - 3) * 2.5)) : 5;
       hurtPig(b, p, n, { by: p.attacker, cause: 'agua' });
       if (p.dying) { b.kill(p, 'agua', false); return; }
     }
   }
-  if (t.water - t.groundAt(p.pos.x, p.pos.z) < 0.85) {
+  // Contra un muelle o un puente bajo se trepa a pulso; debajo de él, no.
+  if (ctrl && (dx || dz)) {
+    const m = Math.hypot(dx, dz), ax = p.pos.x + (dx / m) * 0.8, az = p.pos.z + (dz / m) * 0.8, top = b.solids.supportAt(ax, az, t.water, CLIMB, 0.05);
+    if (top > t.water - 0.3 && b.solids.supportAt(p.pos.x, p.pos.z, t.water, CLIMB + 1, -0.1) === -Infinity && b.solids.free(ax, top, az, PIG_R, PIG_H, 0.1)) {
+      p.vel.y = Math.sqrt(2 * G * (top - p.pos.y + 0.3)); p.vel.x = (dx / m) * 2.6; p.vel.z = (dz / m) * 2.6;
+      p.state = 'aire'; p.stateT = 0; p.onGround = false; p.panicYaw = 0;
+      b.emit({ t: 'salto', pig: p.id }); b.emit({ t: 'chapoteo', x: p.pos.x, y: t.water, z: p.pos.z, big: 0.5 });
+      return;
+    }
+  }
+  // El que lleva los mandos hace pie enseguida; los demás salen a gatas hasta un sitio del que no se resbale.
+  const deep = t.water - t.groundAt(p.pos.x, p.pos.z);
+  if (deep < (ctrl ? 0.85 : 0.3) && (ctrl || t.slopeAt(p.pos.x, p.pos.z) < 1.1 || p.swimT > 14)) {
     p.state = 'pie'; p.stateT = 0; p.onGround = true; p.vel.y = 0;
     p.panicYaw = 0;
     p.pos.y = Math.max(p.pos.y, t.heightAt(p.pos.x, p.pos.z));
-  }
+  } else if (deep < 0.72) p.pos.y = Math.max(p.pos.y, t.water - deep);
 }
 
 function chute(b: Battle, p: Pig, dt: number, ctrl: Intent | null): void {

@@ -1,4 +1,4 @@
-import { fill, MISSIONS, REGIONS, type MissionDef } from '../../campaign';
+import { fill, goalsOf, MISSIONS, REGIONS, type MissionDef } from '../../campaign';
 import { CLASSES, TRAITS } from '../../data/classes';
 import { NATIONS } from '../../data/nations';
 import { de, num } from '../../data/press';
@@ -48,7 +48,7 @@ export function briefPage(app: App, war: War, m: MissionDef, picked?: number[], 
     h('div', { class: 'mesa' },
       h('section', { class: 'papelico' }, h('header', null, h('img', { src: app.studio.pig('espana', 'heroe', 5, { px: 200 }), alt: '', width: 96, height: 96 }), h('div', null, h('h2', null, 'Telegrama del general'), h('p', null, `Para ${c.squad}, en ${m.place}`))),
         h('div', { class: 'cable' }, ...m.brief.map((t) => h('p', null, fill(t, cast)))),
-        h('div', { class: 'plano' }, cv, h('div', null, h('h3', null, 'Qué hay que hacer'), h('ul', { class: 'encargos' }, ...m.goals.filter((g) => !g.later).map((g) => h('li', null, fill(g.text, cast)))),
+        h('div', { class: 'plano' }, cv, h('div', null, h('h3', null, 'Qué hay que hacer'), h('ul', { class: 'encargos' }, ...goalsOf(m, cast).filter((g) => !g.later).map((g) => h('li', null, g.text))),
           h('h3', null, 'Quién espera'), h('ul', { class: 'rivales' }, ...foes.map((f) => h('li', null, badge(f.nation), h('span', null, `${num(f.pigs.length).replace(/^./, (q) => q.toUpperCase())} ${de(NATIONS[f.nation].the)}`)))))),
         h('div', { class: 'premios' }, h('h3', null, rec ? `Medallas: ${medalsOf(rec)}` : 'Medallas'), h('ul', null, ...got.map(([t, ok]) => h('li', { class: ok ? 'si' : '' }, icon('medalla'), h('span', null, t)))))),
       h('section', { class: 'papel hueco leva' }, h('h2', null, m.deploy === 5 ? 'Elige a cinco' : `Elige a ${num(m.deploy)}`), h('div', { class: 'quintos' }, ...cards.map((k) => k.el)), h('div', { class: 'salir' }, count, go))));

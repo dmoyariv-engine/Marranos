@@ -1,11 +1,15 @@
 import { clamp, dist2 } from '../core/math';
 import { prop } from '../data/props';
 import { PIG_H, type Battle } from '../sim/battle';
+import { CLIMB } from '../sim/physics';
 import { Surf, SURF_SPEED } from '../sim/terrain';
 
 const SPEED = 5;
 /** Subida máxima andando y saltando, y caída que no duele. */
 const WALK_UP = 0.72, JUMP_UP = 1.15, DROP = 3;
+
+/** Dónde se mira si un suelo de obra se acaba. */
+const EDGE = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]] as const;
 
 export interface Reach { cost: Float32Array; from: Int32Array; start: number }
 
@@ -17,6 +21,8 @@ export class Nav {
   readonly w: Float32Array;
   /** Casillas con el agua por encima de los tobillos: de paso, bien; para quedarse, no. */
   readonly wet: Uint8Array;
+  /** Donde se nada, y los suelos de obra a los que se trepa desde el agua. */
+  private readonly kind: Uint8Array;
   private key = '';
   private readonly heap: number[] = [];
 
@@ -25,6 +31,7 @@ export class Nav {
     this.h = new Float32Array(this.n * this.n);
     this.w = new Float32Array(this.n * this.n);
     this.wet = new Uint8Array(this.n * this.n);
+    this.kind = new Uint8Array(this.n * this.n);
   }
 
   cx(k: number): number { return (k % this.n) + 0.5 - this.b.terrain.half; }
@@ -47,19 +54,24 @@ export class Nav {
         const k = j * this.n + i, x = i + 0.5 - half, z = j + 0.5 - half;
         const g = t.heightAt(x, z);
         const deep = t.water - g, open = solids.free(x, g, z, 0.38, PIG_H, 0.45), wet = deep > -0.7;
-        let y = g, cost = 1;
+        let y = g, cost = 1, kind = 0;
         // En la orilla y sobre el agua manda el puente, aunque se pueda pasar por debajo.
         const top = !open || wet ? solids.supportAt(x, z, Math.max(g, t.water) + (wet ? 7 : 1.6), 0.4, 0) : -Infinity;
-        if (top > Math.max(g, t.water - 0.2) + (open ? 0.4 : 0) && solids.free(x, top, z, 0.38, PIG_H, 0.3)) y = top;
+        if (top > Math.max(g, t.water - 0.2) + (open ? 0.4 : 0) && solids.free(x, top, z, 0.38, PIG_H, 0.3)) {
+          y = top; kind = 2;
+          // Por el borde de un puente se cae uno: mejor por el centro.
+          for (const [ox, oz] of EDGE) if (Math.max(solids.supportAt(x + ox, z + oz, top, 0.4, 0), t.heightAt(x + ox, z + oz)) < top - 0.7) { cost = 3; break; }
+        }
         else if (open && deep <= 0.9) {
           cost = 1 / SURF_SPEED[t.surfAt(x, z)]!;
           if (t.surfAt(x, z) === Surf.Hielo) cost = 1.3;
           if (deep > 0.4) cost += 0.8;
-        } else if (deep > 0.9 && solids.free(x, t.water - 0.7, z, 0.38, PIG_H, 0.2)) { y = t.water - 0.7; cost = b.map.waterKind === 'lava' ? 60 : 9; } else cost = Infinity;
+        } else if (deep > 0.9 && solids.free(x, t.water - 0.7, z, 0.38, PIG_H, 0.2)) { y = t.water - 0.7; kind = 1; cost = b.map.waterKind === 'lava' ? 60 : 9; } else cost = Infinity;
         if (i < 1 || j < 1 || i >= this.n - 1 || j >= this.n - 1) cost += 6;
         this.h[k] = y;
         this.w[k] = cost;
         this.wet[k] = y < t.water + 0.05 ? 1 : 0;
+        this.kind[k] = kind;
       }
     }
     // Bordes al vacío, minas conocidas, barriles y otros marranos.
@@ -78,7 +90,7 @@ export class Nav {
 
   /** Dijkstra desde un punto con un tope de coste en segundos. */
   flood(x: number, z: number, max: number, speed = 1, again = true): Reach {
-    const { n, h, w, heap } = this;
+    const { n, h, w, heap, b } = this;
     const cost = new Float32Array(n * n).fill(Infinity);
     const from = new Int32Array(n * n).fill(-1);
     const start = this.cell(x, z);
@@ -105,7 +117,8 @@ export class Nav {
           const dh = h[q]! - h[k]!;
           const len = diag ? 1.414 : 1;
           let extra = 0;
-          if (dh > WALK_UP * len) { if (dh > JUMP_UP || diag) continue; extra = 0.5; } else if (dh < -DROP) continue;
+          if (this.kind[k] === 1 && dh > 0) { if (this.kind[q] === 2) { if (diag || h[q]! > b.terrain.water + CLIMB - 0.1) continue; extra = 0.9; } }
+          else if (dh > WALK_UP * len) { if (dh > JUMP_UP || diag) continue; extra = 0.5; } else if (dh < -DROP) continue;
           else if (dh < -1.2) extra = 0.3;
           else if (dh > 0.25) extra = dh * 0.15;
           // El coste se guarda en 32 bits: sin redondear antes, una casilla se mejoraría a sí misma sin fin.

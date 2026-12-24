@@ -1,4 +1,4 @@
-import { angleDiff, clamp, dirToYaw, dist2 } from '../core/math';
+import { angleDiff, clamp, dirToYaw, dist2, yawToDir } from '../core/math';
 import { Rng } from '../core/rng';
 import { weapon } from '../data/weapons';
 import { DT, type Battle } from '../sim/battle';
@@ -22,6 +22,10 @@ export class AiDriver {
   private lx = 0; private lz = 0;
   private yaw = 0; private pitch = 0;
   private replans = 0;
+  /** Veces que ha tenido que salir del agua en este turno. */
+  private dips = 0;
+  /** Conduciendo: segundos en marcha, cuándo volver a mirar y hacia dónde. */
+  private roll = 0; private lookT = 0; private way = 0;
   private phase = '';
   /** Milisegundos de cálculo por paso; Infinity en las pruebas. */
   budget = 5;
@@ -36,7 +40,7 @@ export class AiDriver {
     if (b.turn !== this.turn) {
       this.turn = b.turn;
       this.mode = 'nada';
-      this.replans = 0;
+      this.replans = 0; this.dips = 0;
       this.yaw = p.vehicle >= 0 ? b.vehicles[p.vehicle]!.turret : p.yaw;
       this.pitch = 0.1;
       this.phase = '';
@@ -68,11 +72,11 @@ export class AiDriver {
 
   private get level() { return LEVELS[this.b.activeTeam!.difficulty]; }
 
-  private startThinking(p: Pig, again: boolean): void {
+  private startThinking(p: Pig, again: boolean, moved = again): void {
     this.mode = 'pensar';
     this.t = again ? this.level.think * 0.5 : 0;
     this.plan = null;
-    this.job = this.brain.think(p, this.level);
+    this.job = this.brain.think(p, this.level, false, moved);
   }
 
   private thinking(p: Pig, it: Intent): void {
@@ -89,7 +93,7 @@ export class AiDriver {
     it.yaw = this.yaw;
     if (!this.plan || this.t < this.level.think) return;
     const pl = this.plan;
-    if (pl.kind === 'pasar') { this.b.command({ c: 'fin' }); this.mode = 'nada'; return; }
+    if (pl.kind === 'pasar') { if (!this.ashore(p)) { this.b.command({ c: 'fin' }); this.mode = 'nada'; } return; }
     if (pl.weapon) this.b.command({ c: 'arma', id: pl.weapon });
     this.mode = 'andar';
     this.follow(pl.path);
@@ -97,7 +101,7 @@ export class AiDriver {
   }
 
   private follow(path: { x: number; z: number; y: number }[]): void {
-    this.path = path; this.i = 0; this.stuckT = 0; this.stuckN = 0;
+    this.path = path; this.i = 0; this.stuckT = 0; this.stuckN = 0; this.roll = 0; this.lookT = 0;
     const p = this.b.activePig!;
     this.lx = p.pos.x; this.lz = p.pos.z;
   }
@@ -111,8 +115,14 @@ export class AiDriver {
     const dx = wp.x - p.pos.x, dz = wp.z - p.pos.z, d = Math.hypot(dx, dz);
     const last = this.i === this.path.length - 1;
     if (p.vehicle >= 0) {
-      if (d < 12 || this.t > 7) return true;
-      it.mx = dx / d; it.mz = dz / d;
+      const v = b.vehicles[p.vehicle]!;
+      this.roll += DT;
+      if (d < 17 || this.roll > 6.5) return true;
+      this.stuckT = Math.abs(v.vel) < 0.35 ? this.stuckT + DT : 0;
+      if (this.stuckT > 1.3) return true;
+      if ((this.lookT -= DT) <= 0) { this.lookT = 0.2; this.way = this.brain.heading(v, wp.x, wp.z); }
+      const w = yawToDir(this.way);
+      it.mx = w.x; it.mz = w.z;
       return false;
     }
     if (d < (last ? 0.22 : 0.5)) { this.i++; return this.i >= this.path.length; }
@@ -138,14 +148,14 @@ export class AiDriver {
     const b = this.b;
     if (pl.kind === 'vehiculo') {
       if (p.vehicle >= 0) { b.command({ c: 'fin' }); this.mode = 'nada'; return; }
-      if (this.replans++ < 1 && b.command({ c: 'vehiculo' })) { this.startThinking(p, true); return; }
+      if (this.replans++ < 1 && b.command({ c: 'vehiculo' })) { this.startThinking(p, true, false); return; }
       b.command({ c: 'fin' });
       this.mode = 'nada';
       return;
     }
     if (pl.kind === 'avanza' || !pl.weapon) {
       // Al llegar quizá ya haya blanco.
-      if (this.replans++ < 1 && b.clock > 9) { this.startThinking(p, true); return; }
+      if (this.replans++ < (p.vehicle >= 0 ? 2 : 1) && b.clock > 9) { this.startThinking(p, true); return; }
       b.command({ c: 'fin' });
       this.mode = 'nada';
       return;
@@ -159,7 +169,18 @@ export class AiDriver {
     this.t = 0;
   }
 
+  /** A remojo no se dispara y la vida se va: primero, a tierra. */
+  private ashore(p: Pig): boolean {
+    if (p.state !== 'nadando' || p.vehicle >= 0 || this.dips++ > 2) return false;
+    const path = this.brain.shore(p);
+    if (!path.length) return false;
+    this.plan = { kind: 'avanza', weapon: null, path, target: -1, yaw: this.yaw, pitch: 0, power: 0, strike: null, score: 0 };
+    this.mode = 'andar'; this.follow(path);
+    return true;
+  }
+
   private aim(p: Pig, it: Intent): void {
+    if (p.state === 'nadando' && p.vehicle < 0) { if (!this.ashore(p)) { this.b.command({ c: 'fin' }); this.mode = 'nada'; } return; }
     const pl = this.plan!;
     const dy = angleDiff(this.yaw, pl.yaw), dp = pl.pitch - this.pitch;
     this.yaw += dy * Math.min(1, DT * 6.5);

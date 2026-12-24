@@ -77,7 +77,7 @@ const base = () => new MapBuilder({ id: 'c14', name: 'Estación Croqueta', size:
 // ── 15 · La Gorda ────────────────────────────────────────────────────────────
 
 /** Van justas de munición: solo proyectil corriente y un par de caprichos. */
-const GORDA = { hp: 120, inv: { obus_largo: 6, obus_media: 0, obus_fuego: 0, obus_choque: 0 } };
+const GORDA = { hp: 100, inv: { obus_largo: 3, obus_media: 0, obus_fuego: 0, obus_choque: 0 } };
 const cresta = () => new MapBuilder({ id: 'c15', name: 'Valle de la Gorda', size: 112, biome: 'montana', sky: 'mediodia', wind: 2.2 })
   .base(3).hills(1.8, 26).each((h, x, z) => h + 9 * Math.max(0, Math.min(1, (-z - 12) / 18)) + (z < -34 ? (-z - 34) * 0.25 : 0) + 0.8 * Math.sin(x * 0.2))
   .flat(-26, -31, 5, 12.4, 5).flat(2, -34, 5, 13, 5).flat(29, -30, 5, 12.2, 5).flatBox(-2, 15, 20, 8, 0, 3.2, 6).flat(0, 44, 6, 3)
@@ -165,7 +165,7 @@ export const REGION3: MissionDef[] = [
     goals: [{ id: 'gorda', kind: 'destruir', tag: 'gorda', n: 3, text: 'Destruye las 3 piezas de artillería.' }],
     triggers: () => [{ when: { on: 'si', fn: (b) => b.vehicles.filter((v) => v.tag === 'gorda' && v.dead).length >= 2 }, run: [say('cochinillo', 'Dos calladas. La tercera ya no se siente tan gorda.')] }],
     challenge: { text: 'Que no caiga ninguna casa del pueblo.', ok: (l) => l.b.structures.every((s) => s.tag !== 'pueblo' || !s.dead) },
-    talk: [['cochinillo', 'Cada pieza llega a todo el valle, pero de cerca no saben qué hacer. Subid pegados a las rocas.']],
+    talk: [['cochinillo', 'Cada pieza llega a todo el valle, pero de cerca no saben qué hacer y van justas de obuses. Subid pegados a las rocas y separaos.']],
     news: ['La Gorda está a dieta', 'El pueblo entero duerme la siesta por primera vez desde marzo.'],
   },
 ];

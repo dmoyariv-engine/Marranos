@@ -126,12 +126,12 @@ export const REGION5: MissionDef[] = [
       { cls: 'asaltante', name: 'Cabo Carámbano', x: -12, z: -21, yaw: Math.PI, captive: true, tag: 'preso', hp: 60 }, { cls: 'medico', name: 'Doña Escarcha', x: 1, z: -21, yaw: Math.PI, captive: true, tag: 'preso', hp: 60 },
     ],
     foes: (c) => [army(c.foe, 1, c, facing(-10, 20, [
-      foe('francotirador', -19, -7, { ai: 'quieto' }), foe('ingeniero', -7, -4.6, { ai: 'guardia' }), foe('bombardero', 6.6, -10, { ai: 'guardia' }), foe('recluta', -9, -18, { sleep: 5 }), foe('cirujano', -13, -14.6, { sleep: 6 }),
+      foe('francotirador', -19, -7, { ai: 'quieto' }), foe('ingeniero', -7, -4.6, { ai: 'guardia' }), foe('zapador', 6.6, -10, { ai: 'guardia' }), foe('recluta', -9, -18, { sleep: 5 }), foe('sanitario', -13, -14.6, { sleep: 6 }),
     ]))],
     goals: [{ id: 'presos', kind: 'rescatar', tag: 'preso', n: 2, text: 'Libera a los 2 presos.' }, { id: 'avion', kind: 'llegar', zone: 'avion', n: 3, text: 'Que lleguen 3 marranos al avión.', later: true }],
     triggers: () => [{
       when: { on: 'objetivo', id: 'presos' },
-      run: [say('cochinillo', '¡Los tenemos! Ahora, a la loma del este. El piloto ya ha arrancado y no sabe frenar.'), { do: 'zona', id: 'avion', show: true }, { do: 'objetivo', id: 'avion' }, { do: 'refuerzos', team: 1, pigs: drop([['recluta', 6, 8], ['artillero', -16, 6]]) }, look(36, 6)],
+      run: [say('cochinillo', '¡Los tenemos! Ahora, a la loma del este. El piloto ya ha arrancado y no sabe frenar.'), { do: 'zona', id: 'avion', show: true }, { do: 'objetivo', id: 'avion' }, { do: 'refuerzos', team: 1, pigs: drop([['recluta', 6, 8], ['explorador', -16, 6]]) }, look(36, 6)],
     }],
     challenge: { text: 'Que vuelvan los cinco.', ok: (l) => l.b.pigs.filter((p) => l.b.teams[p.team]!.side === 0 && !p.dead && !p.captive).length >= 5 },
     talk: [['cochinillo', 'Los presos son los dos que no llevan zanahoria en la nariz.']],

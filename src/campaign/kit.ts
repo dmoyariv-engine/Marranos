@@ -13,6 +13,8 @@ export interface Cast {
   foe: NationId; foe2: NationId;
   /** Nivel de la IA y vida de los enemigos. */
   level: Difficulty; hp: number;
+  /** Rondas de propina en las misiones con prisa. */
+  slack: number;
 }
 
 export type Line = readonly [who: string, text: string];

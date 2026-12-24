@@ -77,6 +77,36 @@ describe('física', () => {
     expect(p.state).toBe('pie');
   });
 
+  it('de una poza de paredes empinadas también se sale, y pronto', () => {
+    // Antes hacía pie en el talud, resbalaba y volvía a caer: la partida se quedaba esperándolo.
+    const b = field([{ cls: 'recluta', trait: null, x: 0, z: 24 }], undefined, {}, (m) => m.each((h, x, z) => (Math.hypot(x, z) < 6 ? -2.5 : h)));
+    const p = b.pigs[1]!;
+    p.pos.x = 0; p.pos.z = 0; p.pos.y = 0.5; p.onGround = false; p.state = 'aire'; p.restKey = -1;
+    run(b, 9, null, () => p.state === 'pie');
+    run(b, 1.5, null);
+    expect(p.dead).toBe(false);
+    expect(p.state).toBe('pie');
+    expect(p.pos.y).toBeGreaterThan(b.terrain.water - 0.35);
+    expect(b.settled()).toBe(true);
+  });
+
+  it('a nado se trepa a un muelle, pero no atravesándolo desde abajo', () => {
+    const b = field([{ cls: 'recluta', trait: null, x: 0, z: 24 }], undefined, {}, (m) => m.each((_h, x, z) => (Math.abs(x) < 14 && Math.abs(z) < 14 ? -3 : 2)).put('muelle', 0, 0, 0, { y: 0.2 }));
+    toControl(b);
+    const p = b.pigs[0]!, dip = (z: number): void => { p.pos.x = 0; p.pos.z = z; p.pos.y = -0.8; p.vel.x = 0; p.vel.y = 0; p.vel.z = 0; p.onGround = false; p.state = 'aire'; p.restKey = -1; };
+    dip(5);
+    run(b, 0.3, still());
+    expect(p.state).toBe('nadando');
+    run(b, 5, still({ mz: -1 }), () => p.state === 'pie');
+    run(b, 0.2, still());
+    expect(p.state).toBe('pie');
+    expect(p.pos.y).toBeGreaterThan(b.terrain.water + 0.2);
+    expect(Math.abs(p.pos.z)).toBeLessThan(1.6);
+    dip(0);
+    run(b, 0.7, still({ mx: 1 }));
+    expect(p.state).toBe('nadando');
+  });
+
   it('fuera del tablero se cae al vacío', () => {
     const b = field();
     const p = b.pigs[1]!;
@@ -84,6 +114,23 @@ describe('física', () => {
     const ev = run(b, 6, null);
     expect(p.dead).toBe(true);
     expect(ev.some((e) => e.t === 'muere' && e.cause === 'vacio')).toBe(true);
+  });
+});
+
+describe('vehículos', () => {
+  it('dos tanques que se tocan pueden separarse', () => {
+    const b = field([{ cls: 'recluta', trait: null, inVehicle: 'mio' }], [{ cls: 'recluta', trait: null, inVehicle: 'suyo' }], {}, (m) => m.vehicle('tanque', 0, 6, 0, 'mio').vehicle('tanque', 0, -8, 0, 'suyo'));
+    toControl(b);
+    const v = b.vehicles[b.pigs[b.active]!.vehicle]!, w = b.vehicles.find((q) => q !== v)!;
+    // Pegados por el morro, como tras un choque o un giro.
+    w.pos.x = v.pos.x; w.pos.z = v.pos.z - 2.6;
+    b.solids.move(w.solid, w.pos.x, w.pos.y, w.pos.z, w.yaw);
+    const from = v.pos.z;
+    run(b, 1.5, still({ mz: -1 }));
+    expect(v.pos.z).toBeGreaterThan(from - 0.8);
+    const at = v.pos.z;
+    run(b, 4, still({ mz: 1 }));
+    expect(v.pos.z).toBeGreaterThan(at + 3);
   });
 });
 

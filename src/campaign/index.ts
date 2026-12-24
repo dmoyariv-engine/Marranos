@@ -36,8 +36,14 @@ export const DIFFICULTIES = [
 export function castFor(mine: NationId, region: number, difficulty: number): Cast {
   const e = ORDER.filter((n) => n !== mine), base = [0, 1, 1, 1, 2, 2][region - 1] ?? 1;
   return {
-    mine, foe: region === 6 ? 'lobos' : e[region - 1]!, foe2: e[region === 4 ? 5 : (region + 4) % e.length]!, level: Math.max(0, Math.min(3, base + difficulty - 1)) as Difficulty, hp: [0.82, 1, 1.12][difficulty] ?? 1,
+    mine, foe: region === 6 ? 'lobos' : e[region - 1]!, foe2: e[region === 4 ? 5 : (region + 4) % e.length]!, level: Math.max(0, Math.min(3, base + difficulty - 1)) as Difficulty, hp: [0.76, 1, 1.12][difficulty] ?? 1,
+    slack: difficulty === 0 ? 3 : 0,
   };
+}
+
+/** Objetivos de una misión con sus textos y plazos ya puestos. */
+export function goalsOf(m: MissionDef, c: Cast): MissionDef['goals'][number][] {
+  return m.goals.map((g) => { const o = g.kind === 'tiempo' ? { ...g, rounds: g.rounds + c.slack } : g; return { ...o, text: fill(o.text.replace('{n}', String('rounds' in o ? o.rounds : '')), c) }; });
 }
 
 /** Junta el mapa, los bandos y las reglas de una misión. */
@@ -49,7 +55,7 @@ export function missionSetup(m: MissionDef, c: Cast, squad: PigSetup[], seed: nu
     map: m.map(), teams,
     opt: {
       seed, mode: 'mision', turnTime: m.turnTime ?? 45, crateRate: m.crates ?? 0.15, bigHeads: settings.bigHeads, grace: m.grace ?? 1e9,
-      objectives: m.goals.map((g) => ({ ...g, text: fill(g.text, c) })),
+      objectives: goalsOf(m, c),
       triggers: (m.triggers?.(c) ?? []).map((t) => ({ ...t, run: t.run.map((r) => (r.do === 'mensaje' ? { ...r, text: fill(r.text, c) } : r.do === 'refuerzos' && r.team > 0 ? { ...r, pigs: r.pigs.map(tough) } : r)) })),
     },
   };

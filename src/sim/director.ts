@@ -162,8 +162,10 @@ export class Director {
     const at = (t: Trigger): number => (t.when.on === 'ronda' ? t.when.n * 1000 : t.when.on === 'turno' ? t.when.n * 400 : Infinity);
     return this.triggers.filter((t) => !t.done && at(t) < Infinity && t.run.some((r) => r.do === 'refuerzos')).sort((x, y) => at(x) - at(y));
   }
-  /** Si no queda nadie enfrente, la siguiente oleada no se hace esperar. */
+  /** Si no queda nadie enfrente, la siguiente oleada no se hace esperar. Y a los últimos se les acaba la paciencia: salen a buscarte. */
   private hurry(): void {
+    const left = this.b.pigs.filter((p) => !p.dead && !p.dying && !p.captive && this.b.teams[p.team]!.side !== 0);
+    if (this.b.opt.mode === 'mision' && this.b.round > 7 && left.length <= 2 && !this.waves().length) for (const p of left) if (p.cls !== 'jefe' && (p.ai === 'guardia' || p.ai === 'quieto')) p.ai = 'asalto';
     if (this.b.opt.mode !== 'mision' || this.b.pigs.some((p) => !p.dead && !p.dying && !p.captive && this.b.teams[p.team]!.side !== 0)) return;
     const t = this.waves()[0]; if (!t) return;
     t.done = true; for (const d of t.run) this.run(d); this.refresh();

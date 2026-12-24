@@ -503,7 +503,7 @@ export const WEAPONS = {
       kind: 'launch', minPitch: 0, maxPitch: 1.2,
       proj: {
         model: 'obus', speed: 52, wind: 0.5, trail: 'humo',
-        boom: { dmg: 60, r: 4.2, knock: 12, crater: 2.6, vsBuild: 1.4 },
+        boom: { dmg: 50, r: 4, knock: 12, crater: 2.5, vsBuild: 1.6 },
       },
     },
   },
@@ -579,7 +579,7 @@ export const WEAPONS = {
     name: 'Ametralladora del nido', cat: 'fuego', hold: 'nada', ai: 1.2,
     desc: 'Vistas al mar y munición de sobra.',
     use: {
-      kind: 'gun', dmg: 7, range: 52, spread: 0.032, rounds: 18, interval: 0.075, knock: 1.2, armor: 0.4,
+      kind: 'gun', dmg: 5, range: 52, spread: 0.034, rounds: 16, interval: 0.085, knock: 1, armor: 0.4,
     },
   },
 } as const satisfies Record<string, WeaponDef>;
@@ -602,10 +602,10 @@ export const REVENTON_BOOM: ExplosionDef = { dmg: 60, r: 5, knock: 15, crater: 2
 export const CUESCO_BOOM: ExplosionDef = { dmg: 15, r: 7, knock: 21, kind: 'choque' };
 export const BOMBA: ProjectileDef = {
   model: 'bomba', speed: 10, trail: 'nada', wind: 0,
-  boom: { dmg: 45, r: 4, knock: 11, crater: 2.4, vsBuild: 1.4 },
+  boom: { dmg: 38, r: 4, knock: 11, crater: 2.4, vsBuild: 1.4 },
 };
 export const JAMON: ProjectileDef = {
   model: 'jamonazo', speed: 10, trail: 'nada', wind: 0, radius: 1.2, grav: 1.4,
-  boom: { dmg: 110, r: 7.5, knock: 18, crater: 4.8, vsBuild: 2, kind: 'embutido' },
+  boom: { dmg: 95, r: 7.5, knock: 18, crater: 4.8, vsBuild: 2, kind: 'embutido' },
 };
 export const ASCUA = ascua;

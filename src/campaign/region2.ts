@@ -53,7 +53,7 @@ const islas = () => {
     .put('ruina', -40, -13, 0.4).put('sacos', -33.4, -7, 0.2).put('sacos', -38, -5.6, -0.2)
     .put('bodega', 7, -41, 0.1).put('casa_blanca', -3, -38, 1.4).put('sacos', 2.4, -26, 0).put('sacos', 8, -26.4, 0).put('barril', 12, -34).put('barril', 12.8, -33)
     .put('faro', 41, 13, 0).put('sacos', 31.4, 4.6, 1.5).put('sacos', 34, 11, 0.8).put('cajas', 40, 3).put('columna_rota', 0, 0).put('columna', 3, 4).put('columna_rota', -2, 4)
-    .vehicle('anfibio', -22, 32, -1.2, 'nuestro').vehicle('anfibio', 16, -30, 2.6, 'suyo')
+    .vehicle('anfibio', -22, 32, -1.2, 'nuestro').vehicle('anfibio', 16, -30, 2.6, 'suyo', { hp: 100 })
     .crate('objetivo', -39, -9, { tag: 'percebes1' }).crate('objetivo', 5, -36, { tag: 'percebes2' }).crate('objetivo', 40, 6.6, { tag: 'percebes3' })
     .crate('arma', 0.6, 2.6, { weapon: 'lanzacohetes', amount: 2 }).crate('comida', -31, -12, { amount: 50 }).crate('medalla', 20, 38).crate('comida', 34, 3, { amount: 50 })
     .squad(0, -32, 31, 5, 3.6, [0, 0]).nature(26, 20, 12).build();
@@ -120,10 +120,13 @@ export const REGION2: MissionDef[] = [
     brief: ['El almirante cumple años y quiere percebes. No es broma. Ojalá lo fuera.', 'Hay tres cajas repartidas por los islotes y un muelle que no llega a todas partes. Tenéis un tanque que flota. El enemigo tiene otro, y también hambre.'],
     map: islas, crates: 0.2,
     foes: (c) => [army(c.foe, 1, c, [
-      foe('recluta', 16, -30, { inVehicle: 'suyo' }), foe('zapador', -36, -7, { ai: 'guardia' }), foe('explorador', -40, -10, { ai: 'guardia' }), foe('artillero', 4, -29, { ai: 'guardia' }), foe('sanitario', 38, 9, { ai: 'guardia' }),
+      foe('recluta', 16, -30, { inVehicle: 'suyo', ai: 'guardia' }), foe('zapador', -36, -7, { ai: 'guardia' }), foe('explorador', -40, -10, { ai: 'guardia' }), foe('artillero', 4, -29, { ai: 'guardia' }), foe('sanitario', 38, 9, { ai: 'guardia' }),
     ])],
     goals: [{ id: 'cajas', kind: 'recoger', n: 3, text: 'Recoge las 3 cajas de percebes.' }],
-    triggers: () => [{ when: { on: 'caja', tag: 'percebes2' }, run: [say('cochinillo', 'Esa caja huele a marea baja de la semana pasada. Perfecto, son esos.')] }],
+    triggers: () => [
+      { when: { on: 'caja', tag: 'percebes2' }, run: [say('cochinillo', 'Esa caja huele a marea baja de la semana pasada. Perfecto, son esos.')] },
+      { when: { on: 'si', fn: (b) => b.crates.filter((c) => c.kind === 'objetivo' && c.dead).length >= 2 }, run: [say('cochinillo', 'Se han dado cuenta de que falta marisco. Ojo, que su tanque arranca.'), { do: 'fn', fn: (b) => { for (const p of b.pigs) if (p.team === 1 && p.vehicle >= 0) p.ai = 'normal'; } }] },
+    ],
     challenge: { text: 'Que ninguno de los tuyos se caiga al agua.', ok: (l) => ![...l.soaked].some((i) => l.b.teams[l.b.pigs[i]!.team]!.side === 0) },
     talk: [['cochinillo', 'El anfibio está en la orilla este. Con él se llega a cualquier isla sin mojarse las pezuñas.']],
     news: ['Feliz cumpleaños, mi almirante', 'El homenajeado sopla las velas y pide un deseo: más percebes.'],
@@ -142,13 +145,13 @@ export const REGION2: MissionDef[] = [
   {
     id: 'zepelin', region: 2, title: 'El zepelín de la mortadela', place: 'Punta Tocino', deploy: 5, at: [638, 484],
     hook: 'Nueve toneladas de mortadela a punto de zarpar.',
-    brief: ['Un zepelín cargado de mortadela de contrabando está amarrado en lo alto de Punta Tocino. Con lo que lleva dentro, el enemigo come hasta Navidad.', 'Zarpa al acabar la ronda diez. Derribadlo antes. Arde que da gusto, así que procurad no estar debajo.'],
+    brief: ['Un zepelín cargado de mortadela de contrabando está amarrado en lo alto de Punta Tocino. Con lo que lleva dentro, el enemigo come hasta Navidad.', 'Zarpa en cuanto terminen de cargar. Derribadlo antes. Arde que da gusto, así que procurad no estar debajo.'],
     map: mesa,
     foes: (c) => [army(c.foe, 1, c, facing(-10, 24, [
       foe('bombardero', 4, -11, { ai: 'guardia' }), foe('explorador', 3, -1.4, { ai: 'guardia' }), foe('zapador', 9.4, -1.6, { ai: 'guardia' }), foe('sanitario', 6.6, -15, { ai: 'quieto' }), foe('artillero', 21, 7, { ai: 'normal' }), foe('paracaidista', 0, -14, { ai: 'normal' }),
     ]))],
-    goals: [{ id: 'zepelin', kind: 'destruir', tag: 'zepelin', text: 'Derriba el zepelín.' }, { id: 'hora', kind: 'tiempo', rounds: 10, text: 'Que no zarpe: tienes 10 rondas.' }],
-    triggers: () => [{ when: { on: 'ronda', n: 8 }, run: [say('cochinillo', 'Están soltando amarras. O lo tiráis ya, o nos despedimos de la mortadela.'), look(5, -13)] }],
+    goals: [{ id: 'zepelin', kind: 'destruir', tag: 'zepelin', text: 'Derriba el zepelín.' }, { id: 'hora', kind: 'tiempo', rounds: 10, text: 'Que no zarpe: tienes {n} rondas.' }],
+    triggers: (c) => [{ when: { on: 'ronda', n: 8 + c.slack }, run: [say('cochinillo', 'Están soltando amarras. O lo tiráis ya, o nos despedimos de la mortadela.'), look(5, -13)] }],
     challenge: { text: 'Que el zepelín pille debajo a algún enemigo.', ok: (l) => { const z = l.wrecked.find((w) => w.tag === 'zepelin'); return !!z && l.kills(0).some((f) => f.turn === z.turn && f.cause === 'explosion'); } },
     talk: [['cochinillo', 'Se ve desde la playa: es lo gordo que flota. Las bazucas suben bien, el mortero también.']],
     news: ['Llueve mortadela en Punta Tocino', 'Los vecinos salen a la calle con pan. El ayuntamiento decreta fiesta local.'],
