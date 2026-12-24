@@ -1,5 +1,5 @@
-import type * as THREE from 'three';
-import type { PropId } from '../data/props';
+import * as THREE from 'three';
+import { prop, type PropId, type SolidSpec } from '../data/props';
 import { Kit, type P3 } from './kit';
 
 export interface PropModel {
@@ -428,6 +428,22 @@ const VARIANTS: Partial<Record<PropId, number>> = {
 export const variants = (id: PropId): number => VARIANTS[id] ?? 1;
 
 const cache = new Map<string, PropModel>();
+/** Marca los vértices que quedan fuera de los volúmenes sólidos: la cámara no los esquiva y hay que poder ver a través. */
+function markSoft(g: THREE.BufferGeometry, solids: readonly SolidSpec[]): void {
+  const p = g.getAttribute('position'), out = new Uint8Array(p.count), pad = 0.24, hard = solids.filter((s) => !s.pass);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    out[i] = hard.some((s) => {
+      if (y < s.y - pad || y > s.y + s.h + (s.rise ?? 0) + pad) return false;
+      let dx = x - s.x, dz = z - s.z;
+      if (s.k === 'cil') return Math.hypot(dx, dz) < s.hx + pad;
+      if (s.yaw) { const c = Math.cos(s.yaw), n = Math.sin(s.yaw); [dx, dz] = [dx * c - dz * n, dx * n + dz * c]; }
+      return Math.abs(dx) < s.hx + pad && Math.abs(dz) < s.hz + pad;
+    }) ? 0 : 1;
+  }
+  g.setAttribute('aSoft', new THREE.BufferAttribute(out, 1));
+}
+
 export function propModel(id: PropId, variant = 0): PropModel {
   const key = `${id}#${variant}`;
   let m = cache.get(key);
@@ -435,7 +451,8 @@ export function propModel(id: PropId, variant = 0): PropModel {
     const k = new Kit(variant * 7 + id.length * 13 + id.charCodeAt(0));
     const spin = M[id](k, variant);
     k.ground(0.45, 0.66);
-    m = { geo: k.build(), ...(spin ? { spin } : {}) };
+    const geo = k.build(); markSoft(geo, prop(id).solids);
+    m = { geo, ...(spin ? { spin } : {}) };
     cache.set(key, m);
   }
   return m;

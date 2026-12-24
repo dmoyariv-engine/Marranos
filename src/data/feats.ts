@@ -29,7 +29,7 @@ export const FEATS = {
   medico: { name: 'Médico de cabecera', desc: 'Cura cien puntos en una batalla con el mismo marrano.', check: (l) => [...l.healed].some(([p, n]) => n >= 100 && l.mine(p)) },
   cartero: { name: 'Día de Reyes', desc: 'Recoge tres cajas con el mismo marrano en una batalla.', check: (l) => [...l.crates].some(([p, n]) => n >= 3 && l.mine(p)) },
   carterista: { name: 'Manos largas', desc: 'Roba un arma a un enemigo.', check: (l) => l.steals.some((p) => l.mine(p)) },
-  derribo: { name: 'Plan urbanístico', desc: 'Derriba cuatro edificios en una batalla.', check: (l) => l.wrecked.filter((w) => l.mine(w.by)).length >= 4 },
+  derribo: { name: 'Plan urbanístico', desc: 'Derriba cuatro edificios en una batalla.', check: (l) => l.wrecked.filter((w) => w.building && l.mine(w.by)).length >= 4 },
   amigo: { name: 'Fuego amigo', desc: 'Tumba a uno de los tuyos. Todos hemos pasado por ahí.', check: (l, _o, s) => l.friendly(s).some((k) => l.mine(k.by)) },
   curtido: { name: 'Muy hecho', desc: 'Gana una escaramuza contra la máquina más dura.' },
   diaria: { name: 'Pan de cada día', desc: 'Gana la batalla del día tres días seguidos.' },

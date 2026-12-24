@@ -79,7 +79,7 @@ export function article(f: Facts, rng: Rng): string {
   a.push(f.rounds === 1 ? 'Bastó una ronda.' : `Hicieron falta ${num(f.rounds)} rondas.`);
   if (f.kills) a.push(rng.pick([`El enemigo deja ${n(f.kills, 'marrano', 'marranos')} en la despensa.`, `El recuento enemigo: ${f.kills === 1 ? 'una baja' : `${num(f.kills)} bajas`} y mucho enfado.`]));
   a.push(f.losses ? rng.pick([`Por nuestra parte, ${f.losses === 1 ? 'falta uno a la mesa' : `faltan ${num(f.losses)} a la mesa`}.`, `Los nuestros sufrieron ${f.losses === 1 ? 'una baja' : `${num(f.losses)} bajas`}, que se conservarán en sitio fresco.`]) : 'Por nuestra parte, solo hay que lamentar un par de uñas rotas.');
-  if (f.wrecked.length) a.push(`También ${f.wrecked.length === 1 ? 'cayó un edificio' : `cayeron ${num(f.wrecked.length)} edificios`}, ninguno asegurado.`);
+  if (f.wrecked.length) a.push(f.wrecked.length === 1 ? 'También cayó un edificio que no estaba asegurado.' : `También cayeron ${num(f.wrecked.length)} edificios, ninguno asegurado.`);
   if (f.star) a.push(rng.pick([`Los testigos destacan a ${f.star}, que no quiso hacer declaraciones porque tenía la boca llena.`, `Se habló mucho de ${f.star}. Bien, en general.`, `${f.star} fue lo mejor del encuentro.`]));
   return a.join(' ');
 }

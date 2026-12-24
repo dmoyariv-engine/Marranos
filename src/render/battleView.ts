@@ -321,7 +321,7 @@ export class BattleView {
       if (!on && this.rig.shot.k === 'cerdo' && active) {
         const q = this.posOf(active.id), dx = q.x - cam.x, dy = q.y + 1.1 - cam.y, dz = q.z - cam.z, l2 = dx * dx + dy * dy + dz * dz || 1, px = pos.x - cam.x, py = pos.y + 0.8 - cam.y, pz = pos.z - cam.z, u = clamp((px * dx + py * dy + pz * dz) / l2, 0, 1);
         const d = Math.hypot(px - dx * u, (py - dy * u) * 0.7, pz - dz * u);
-        if (u < 0.88) fade = clamp((d - 0.35) / 0.55, 0.12, 1);
+        if (u < 0.88) fade = Math.min(clamp((d - 0.35) / 0.55, 0.12, 1), clamp((Math.hypot(px, py, pz) - 1.7) / 1.3, 0.12, 1));
       }
       a.uni.uFade.value += (fade - a.uni.uFade.value) * Math.min(1, dt * 10); if (fade === 1 && a.uni.uFade.value > 0.98) a.uni.uFade.value = 1;
       this.status(s, dt);
@@ -333,6 +333,7 @@ export class BattleView {
 
     this.guideStep(active, dt, time);
     this.rig.update(dt);
+    this.peek(active, dt);
     fx.update(dt, cam, b.terrain.water);
     this.grass.update(cam);
     this.pushGrass(active);
@@ -342,6 +343,15 @@ export class BattleView {
     u.uTilt!.value += (tilt - (u.uTilt!.value as number)) * Math.min(1, dt * 4);
     u.uScope!.value = clamp((this.rig.scoped - 0.6) / 0.4, 0, 1);
     u.uHurt!.value = Math.max(0, (u.uHurt!.value as number) - dt * 1.6);
+  }
+
+  /** Lo que no es sólido (copas, toldos, coladas) se transparenta si tapa al que juega. */
+  private peek(active: Pig | null, dt: number): void {
+    const u = G_UNI.uPeek.value, cam = this.rig.cam, on = !!active && this.rig.shot.k === 'cerdo' && !this.rig.inside;
+    u.w += ((on ? 1 : 0) - u.w) * Math.min(1, dt * 9);
+    if (!on) return;
+    const q = this.posOf(active!.id); cam.updateMatrixWorld();
+    v0.set(q.x, q.y + 0.9, q.z).applyMatrix4(cam.matrixWorldInverse); u.x = v0.x; u.y = v0.y; u.z = Math.min(-0.5, v0.z);
   }
 
   hurtFlash(k: number): void { const u = this.stage.post.final.uniforms.uHurt!; u.value = Math.min(1, (u.value as number) + k); }

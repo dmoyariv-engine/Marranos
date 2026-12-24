@@ -22,7 +22,7 @@ export function facts(log: Chronicle, side: number, place: string): Facts {
   return {
     won: b.winner === side, draw: log.winner < 0, army: NATIONS[team.nation].the, foe: foe ? NATIONS[foe.nation].the : 'el enemigo', place, rounds: Math.max(1, b.round), mine: mine.length, losses: mine.length - left.length, kills: log.kills(side).length,
     friendly: log.friendly(side).length, drowned: log.kills(side).filter((f) => f.cause === 'agua' || f.cause === 'tiburon').length + log.falls.filter((f) => f.by < 0 && (f.cause === 'agua' || f.cause === 'tiburon') && b.teams[b.pigs[f.pig]!.team]!.side !== side).length,
-    wrecked: log.wrecked.map((w) => w.name), bestShot: best.shot, bestTurn: best.turn, star: log.star(side)?.name ?? 'Nadie', alone: left.length === 1 ? left[0]!.name : null, sleepers: 0,
+    wrecked: log.wrecked.filter((w) => w.building).map((w) => w.name), bestShot: best.shot, bestTurn: best.turn, star: log.star(side)?.name ?? 'Nadie', alone: left.length === 1 ? left[0]!.name : null, sleepers: 0,
   };
 }
 

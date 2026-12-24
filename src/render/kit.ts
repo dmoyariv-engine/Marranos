@@ -370,10 +370,20 @@ const SWAY = /* glsl */`
   transformed.y += sw * sin(uTime * 2.6 + position.x * 2.0 + position.z * 1.7) * 0.02;`;
 
 export const PROP_PATCH: Patch = {
-  vpars: 'attribute vec2 aFx; varying vec2 vFx; varying vec3 vOp; varying vec3 vOn;',
-  vertex: `${SWAY}\nvFx = aFx; vOp = position; vOn = normal;`,
-  fpars: `varying vec2 vFx; varying vec3 vOp; varying vec3 vOn; float gBump; ${BUMP}`,
+  vpars: 'attribute vec2 aFx; attribute float aSoft; varying vec2 vFx; varying vec3 vOp; varying vec3 vOn; varying float vSoft;',
+  vertex: `${SWAY}\nvFx = aFx; vOp = position; vOn = normal; vSoft = aSoft;`,
+  fpars: `uniform vec4 uPeek; varying vec2 vFx; varying vec3 vOp; varying vec3 vOn; varying float vSoft; float gBump; ${BUMP}`,
   color: /* glsl */`
+    // Hojas, toldos y coladas entre la cámara y el que juega: se ve a través.
+    if (vSoft > 0.5 && uPeek.w > 0.01) {
+      vec3 pv = -vViewPosition; float pt = pv.z / uPeek.z;
+      if (pt < 0.94) {
+        float pd = min(length(pv.xy - uPeek.xy * pt), length(pv.xy) + 0.3);
+        float pk = mix(1.0, max(smoothstep(0.5, 1.25, pd), smoothstep(0.74, 0.94, pt)), uPeek.w);
+        vec2 fp = floor(mod(gl_FragCoord.xy, 4.0));
+        if (fract(fp.x * 0.25 + fp.y * 0.0625 + fp.x * fp.y * 0.31 + 0.03) >= pk) discard;
+      }
+    }
     vec3 aw = abs(vOn); aw /= aw.x + aw.y + aw.z + 1e-4;
     vec4 t1 = texture2D(tNoise, vOp.zy * 0.33) * aw.x + texture2D(tNoise, vOp.xz * 0.33) * aw.y + texture2D(tNoise, vOp.xy * 0.33) * aw.z;
     vec4 t2 = texture2D(tNoise, vOp.zy * 1.3) * aw.x + texture2D(tNoise, vOp.xz * 1.3) * aw.y + texture2D(tNoise, vOp.xy * 1.3) * aw.z;

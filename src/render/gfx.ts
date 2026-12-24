@@ -6,6 +6,8 @@ export const G_UNI = {
   uTime: { value: 0 },
   uWind: { value: new THREE.Vector2(1, 0) },
   tNoise: { value: null as THREE.Texture | null },
+  /** Dónde está el que juega, visto desde la cámara; w: cuánto se transparenta lo que lo tapa. */
+  uPeek: { value: new THREE.Vector4(0, 0, -1, 0) },
 };
 
 export type QualityId = 'baja' | 'media' | 'alta';

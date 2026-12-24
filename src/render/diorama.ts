@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clamp } from '../core/math';
 import { Rng } from '../core/rng';
 import type { ClassId } from '../data/classes';
 import type { NationId } from '../data/nations';
@@ -24,7 +25,8 @@ function stageMap(): BattleMap {
   b.put('cajas', -9.8, 3.2, 0.3).put('barril', -11.2, 4.6).put('barril', 12.6, 5).put('fardo', 14.6, 3.4, 0.5).put('carro', 17, 13, 2.2).put('fardo', -16.5, 10.6, 0.2).put('cajas', 9.4, 3.4, 0.9);
   b.vehicle('tanque', -20, 6.5, -2.1);
   b.spawn(0, [[0, 9]]);
-  b.nature(52, 26, 18);
+  // Sin árboles delante: en vertical la cámara se va muy atrás.
+  b.nature(52, 26, 18, (x, z) => z < 9 || Math.abs(x) > 6 + z * 0.42);
   return b.build();
 }
 
@@ -52,7 +54,8 @@ export class Diorama {
     this.view = new BattleView(stage, b);
     this.view.gaze = (id) => this.gaze[id] ?? null;
     this.view.rig.go({ k: 'cine', f: (t, p, look) => {
-      const tall = stage.camera.aspect < 0.85, a = Math.sin(t * 0.075) * 0.2 + 0.02, r = (tall ? 30 : 20.5) + Math.sin(t * 0.05) * 0.9;
+      // En una pantalla alta hay que alejarse para que la trufa quepa de lado a lado.
+      const as = stage.camera.aspect, a = Math.sin(t * 0.075) * 0.2 + 0.02, r = (as < 0.85 ? clamp(19.5 / as, 24, 41) : 20.5) + Math.sin(t * 0.05) * 0.9;
       p.set(Math.sin(a) * r, 7.3 + Math.sin(t * 0.09) * 0.4, -3 + Math.cos(a) * r + 2.6); look.set(0, 7.5, 0);
       return 40;
     } }, 0);

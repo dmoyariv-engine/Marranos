@@ -18,6 +18,7 @@ export type Shot =
   | { k: 'cine'; f: (t: number, p: THREE.Vector3, look: THREE.Vector3) => number | void };
 
 const UP = new THREE.Vector3(0, 1, 0);
+const side = new THREE.Vector3(), over = new THREE.Vector3(), ray = new THREE.Vector3();
 const m4 = new THREE.Matrix4(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -90,8 +91,13 @@ export class CameraRig {
   /** Distancia libre desde un punto hacia la cámara. */
   private free(o: THREE.Vector3, d: THREE.Vector3, max: number, skip = -9999): number {
     let m = max;
-    const s = this.b.solids.raycast(o, d, m, skip);
-    if (s) m = Math.min(m, Math.max(0.35, s.t - 0.25));
+    // El rayo del centro y cuatro abiertos alrededor: así las esquinas de la imagen tampoco atraviesan paredes.
+    side.crossVectors(d, UP).normalize(); over.crossVectors(side, d);
+    for (let i = 0; i < 5; i++) {
+      const a = i ? 0.34 : 0; ray.copy(d).multiplyScalar(max).addScaledVector(side, i === 1 ? a : i === 2 ? -a : 0).addScaledVector(over, i === 3 ? a : i === 4 ? -a : 0);
+      const l = ray.length(), s = this.b.solids.raycast(o, ray.divideScalar(l), l, skip);
+      if (s) m = Math.min(m, Math.max(0.35, (s.t / l) * max - 0.25));
+    }
     const g = this.b.terrain.raycast(o, d, m);
     if (g) m = Math.min(m, Math.max(0.35, g.t - 0.25));
     return m;

@@ -9,7 +9,7 @@ export interface Fall { pig: number; by: number; cause: DeathCause; round: numbe
 export class Chronicle {
   readonly falls: Fall[] = [];
   /** Edificios caídos, por nombre, y quién jugaba cuando cayeron. */
-  readonly wrecked: { name: string; tag: string; by: number; turn: number }[] = [];
+  readonly wrecked: { name: string; tag: string; by: number; turn: number; building: boolean }[] = [];
   /** Todo lo que se ha recogido, en orden. */
   readonly loot: { pig: number; kind: CrateKind }[] = [];
   /** Cajas recogidas por marrano. */
@@ -58,7 +58,7 @@ export class Chronicle {
         }
         break;
       }
-      case 'estructura': if (e.dead) { const s = b.structures[e.id]; if (s) this.wrecked.push({ name: prop(s.prop).name, tag: s.tag, by: b.active, turn: b.turn }); } break;
+      case 'estructura': if (e.dead) { const s = b.structures[e.id]; if (s) this.wrecked.push({ name: prop(s.prop).name, tag: s.tag, by: b.active, turn: b.turn, building: !!prop(s.prop).building }); } break;
       case 'cura': if (b.active >= 0 && b.active !== e.pig) this.healed.set(b.active, (this.healed.get(b.active) ?? 0) + e.n); break;
       case 'caja': this.crates.set(e.pig, (this.crates.get(e.pig) ?? 0) + 1); this.loot.push({ pig: e.pig, kind: e.kind }); break;
       case 'roba': this.steals.push(e.pig); break;
