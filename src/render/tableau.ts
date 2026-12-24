@@ -9,13 +9,16 @@ import { objMesh } from './objects';
 import type { ActName, PigActor } from './pig/actor';
 import { propModel } from './propModels';
 import { posed, type Studio } from './studio';
+import { VehicleView } from './vehicleView';
+import type { Vehicle, VehicleKind } from '../sim/types';
 
 export interface ScenePig { n: NationId; cls: ClassId; x: number; z: number; yaw?: number; seed?: number; act?: ActName; at?: number; w?: WeaponId; aim?: number; sleep?: boolean; captive?: boolean; hurt?: boolean; y?: number; s?: number }
 export interface SceneProp { id: PropId; x: number; z: number; yaw?: number; s?: number; y?: number; v?: number }
 export interface SceneObj { id: string; x: number; y: number; z: number; yaw?: number; tilt?: number; s?: number }
+export interface SceneCar { k: VehicleKind; x: number; z: number; yaw?: number; turret?: number; gun?: number; s?: number }
 export interface Tableau {
   back: Backdrop;
-  pigs: ScenePig[]; props?: SceneProp[]; objs?: SceneObj[];
+  pigs: ScenePig[]; props?: SceneProp[]; objs?: SceneObj[]; cars?: SceneCar[];
   /** Cámara: distancia, altura y punto de mira. */
   cam?: { d?: number; y?: number; ty?: number; yaw?: number; fov?: number };
   /** Nubes de humo o explosiones pintadas al fondo: x de −1 a 1, tamaño. */
@@ -47,6 +50,7 @@ export function tableau(st: Studio, t: Tableau, w: number, h: number): HTMLCanva
   }
   for (const p of t.props ?? []) { const m = new THREE.Mesh(propModel(p.id, p.v ?? 0).geo, propMaterial()); m.position.set(p.x, p.y ?? 0, p.z); m.rotation.y = p.yaw ?? 0; m.scale.setScalar(p.s ?? 1); group.add(m); }
   for (const p of t.objs ?? []) { const m = objMesh(p.id); m.castShadow = m.receiveShadow = false; m.position.set(p.x, p.y, p.z); m.rotation.set(p.tilt ?? 0, p.yaw ?? 0, 0, 'YXZ'); m.scale.setScalar(p.s ?? 1); group.add(m); }
+  for (const p of t.cars ?? []) { const v = new VehicleView({ id: 0, kind: p.k, pos: { x: 0, y: 0, z: 0 }, yaw: 0, turret: p.turret ?? 0, gun: p.gun ?? 0.1, vel: 0, dead: false, wet: false } as Vehicle, () => 0), g = new THREE.Group(); v.update(0.016, { x: 0, y: 0, z: 0 }); g.add(v.group); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw ?? 0; g.scale.setScalar(p.s ?? 1); g.traverse((m) => { m.castShadow = m.receiveShadow = false; }); group.add(g); }
   const c = t.cam ?? {}, yaw = c.yaw ?? 0, d = c.d ?? 6, ty = c.ty ?? 0.85, spots: { x: number; y: number; r: number }[] = [];
   let hy = h * 0.5;
   const fig = st.shoot(group, w, (cam) => {
@@ -55,6 +59,7 @@ export function tableau(st: Studio, t: Tableau, w: number, h: number): HTMLCanva
     hy = (0.5 - at(Math.sin(yaw) * 400, 0, Math.cos(yaw) * 400).y / 2) * h;
     const ground = (x: number, z: number, r: number): void => { const a = at(x, 0, z), b = at(x + Math.cos(yaw) * r, 0, z - Math.sin(yaw) * r); spots.push({ x: (a.x + 1) * 0.5 * w, y: (1 - a.y) * 0.5 * h, r: Math.abs(b.x - a.x) * 0.5 * w }); };
     for (const p of t.pigs) if (!p.y) ground(p.x, p.z, 0.5 * (p.s ?? 1));
+    for (const p of t.cars ?? []) ground(p.x, p.z, 1.5 * (p.s ?? 1));
     for (const p of t.props ?? []) { const s = new THREE.Box3().setFromBufferAttribute(propModel(p.id, p.v ?? 0).geo.getAttribute('position') as THREE.BufferAttribute).getSize(new THREE.Vector3()); if (!p.y) ground(p.x, p.z, Math.max(s.x, s.z) * 0.55 * (p.s ?? 1)); }
   }, h);
   for (const a of pigs) a.dispose();

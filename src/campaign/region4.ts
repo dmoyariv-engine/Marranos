@@ -84,7 +84,7 @@ const oleoducto = () => {
 
 export const REGION4: MissionDef[] = [
   {
-    id: 'sed', region: 4, title: 'Sed de barro', place: 'el oasis del Chapoteo', deploy: 5, at: [548, 300],
+    id: 'sed', region: 4, title: 'Sed de barro', place: 'el oasis del Chapoteo', deploy: 5, at: [648, 264],
     hook: 'Un solo charco y tres ejércitos con calor.',
     brief: ['En cien kilómetros a la redonda hay un único charco de barro. Lo queremos nosotros, lo quieren las tropas {de} y lo quieren las tropas {de2}, que tampoco se hablan entre ellas.', 'Quedaos con él. Si los otros dos quieren zurrarse primero, por nosotros no os cortéis: poneos cómodos.'],
     map: oasis, crates: 0.3,
@@ -98,7 +98,7 @@ export const REGION4: MissionDef[] = [
     news: ['Nos quedamos con el charco', 'Los supervivientes se dan un baño de dos horas. Nadie se atreve a mirar el agua después.'],
   },
   {
-    id: 'pajar', region: 4, title: 'El tanque en el pajar', place: 'el pajar del Sahocico', deploy: 5, at: [636, 266],
+    id: 'pajar', region: 4, title: 'El tanque en el pajar', place: 'el pajar del Sahocico', deploy: 5, at: [702, 350],
     hook: 'Lo perdimos hace tres años. Estaba en el pajar.',
     brief: ['Hace tres años perdimos un tanque en un pajar. Ayer lo encontramos. Estaba en el pajar.', 'Las tropas {de} tienen dos, y saben dónde los han aparcado. Coged el nuestro y arreglad cuentas. Se acerca una tormenta de arena: en un rato no veréis nada, pero ellos tampoco.'],
     map: pajar, crates: 0.2,
@@ -112,7 +112,7 @@ export const REGION4: MissionDef[] = [
     news: ['Aparece el tanque del pajar', 'La aguja sigue sin aparecer. El ministerio pide paciencia.'],
   },
   {
-    id: 'tutan', region: 4, title: 'La maldición de Tutankerdón', place: 'el valle de los Jamones', deploy: 5, at: [726, 306],
+    id: 'tutan', region: 4, title: 'La maldición de Tutankerdón', place: 'el valle de los Jamones', deploy: 5, at: [796, 336],
     hook: 'Cuatro reliquias, muchas trampas y un faraón resentido.',
     brief: ['El museo quiere las cuatro reliquias del faraón Tutankerdón. El enemigo también. El faraón, por lo visto, prefiere que se queden donde están.', 'Traed las cuatro. Las reliquias brillan; las cajas que no brillan muerden. Y si tiembla el suelo, apartaos de la avenida.'],
     map: templo, crates: 0.15,
@@ -129,7 +129,7 @@ export const REGION4: MissionDef[] = [
     news: ['El museo recibe cuatro reliquias y una maldición', 'El director asegura que las tres goteras y el incendio son casualidad.'],
   },
   {
-    id: 'espejismos', region: 4, title: 'Espejismos', place: 'las ruinas de Al-Butifar', deploy: 5, at: [690, 208],
+    id: 'espejismos', region: 4, title: 'Espejismos', place: 'las ruinas de Al-Butifar', deploy: 5, at: [872, 292],
     hook: 'Cinco matorrales con botas.',
     brief: ['En las ruinas de Al-Butifar no hay nadie. Eso dicen los tres informes, y los tres los firmó el mismo matorral.', 'Son cinco espías {de} disfrazados de arbusto. Tienen los bolsillos rápidos, así que vigilad los vuestros. Encontradlos.'],
     map: ruinas, crates: 0.2,
@@ -141,7 +141,7 @@ export const REGION4: MissionDef[] = [
     news: ['Podan cinco arbustos sospechosos', 'Los jardineros del regimiento reciben su primera condecoración.'],
   },
   {
-    id: 'caldo', region: 4, title: 'El oleoducto de caldo', place: 'la refinería El Puchero', deploy: 5, at: [604, 172],
+    id: 'caldo', region: 4, title: 'El oleoducto de caldo', place: 'la refinería El Puchero', deploy: 5, at: [742, 252],
     hook: 'Su ejército funciona con caldo. Caducado.',
     brief: ['El ejército {de} funciona con caldo. Tres depósitos, once kilómetros de tubería y una cocinera que no duerme desde agosto.', 'Reventad los depósitos. El caldo caducó en primavera, así que cuando salte, no lo respiréis. Si lo respira el enemigo, mejor.'],
     map: oleoducto, crates: 0.2,

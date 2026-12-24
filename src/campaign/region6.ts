@@ -50,7 +50,7 @@ const surge = (n: number) => [say('cochinillo', n === 1 ? 'El volcán se ha desp
 
 export const REGION6: MissionDef[] = [
   {
-    id: 'fabrica', region: 6, title: 'La fábrica de la guerra', place: 'el polígono El Colmillo', deploy: 5, at: [508, 92],
+    id: 'fabrica', region: 6, title: 'La fábrica de la guerra', place: 'el polígono El Colmillo', deploy: 5, at: [956, 192],
     hook: 'Todas las balas de esta guerra salen de aquí.',
     brief: ['Hemos seguido las facturas. Nuestros tanques, los del enemigo y los del otro enemigo salen de la misma fábrica, en la misma isla y con la misma garantía de dos años.', 'La lleva Lobo Feroz, S. A., y tiene trabajando a marranos de tres ejércitos. Soltadlos y cerrad la fábrica. Con explosivos, que el papeleo es más lento.'],
     map: poligono, crates: 0.25,
@@ -69,7 +69,7 @@ export const REGION6: MissionDef[] = [
     news: ['Cierra por explosión la mayor fábrica de armas', 'Los tres obreros piden el finiquito y un bocadillo, por ese orden.'],
   },
   {
-    id: 'trufa', region: 6, title: 'La Gran Trufa', place: 'el cráter de la Gran Trufa', deploy: 5, at: [430, 58],
+    id: 'trufa', region: 6, title: 'La Gran Trufa', place: 'el cráter de la Gran Trufa', deploy: 5, at: [1020, 206],
     hook: 'Todos los ejércitos quieren la trufa. Un lobo ya la tiene.',
     brief: ['Aquí está. La Gran Trufa. Por esto llevamos seis años de guerra, y el presidente de Lobo Feroz piensa cortarla en láminas y vendérnosla.', 'Volad los dos generadores que mueven el rallador y saldrá a protestar. Es grande, es rico y no ha perdido nunca una reunión. Que esta sea la primera.'],
     map: cima, crates: 0.3, music: 'jefe',

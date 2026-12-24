@@ -88,7 +88,7 @@ const cerro = () => new MapBuilder({ id: 'c05', name: 'Cerro de la Ermita', size
 
 export const REGION1: MissionDef[] = [
   {
-    id: 'aperitivo', region: 1, title: 'El aperitivo', place: 'la era del Tío Cebo', deploy: 5, at: [118, 452],
+    id: 'aperitivo', region: 1, title: 'El aperitivo', place: 'la era del Tío Cebo', deploy: 5, at: [256, 482],
     hook: 'Tres reclutas enemigos meriendan en nuestra era.',
     brief: ['Una patrulla {de} se ha sentado a merendar en la era del Tío Cebo sin pedir permiso.', 'Son tres y llevan una tortilla. Quiero que no quede ninguno en pie. La tortilla, si puede ser, entera.'],
     map: era, crates: 0.1,
@@ -99,7 +99,7 @@ export const REGION1: MissionDef[] = [
     news: ['La era vuelve a ser nuestra', 'La tortilla no ha sobrevivido. Se investiga al alto mando, que llegó antes que nadie.'],
   },
   {
-    id: 'puente', region: 1, title: 'El puente de la Morcilla', place: 'el río Morcilla', deploy: 5, at: [172, 404],
+    id: 'puente', region: 1, title: 'El puente de la Morcilla', place: 'el río Morcilla', deploy: 5, at: [196, 408],
     hook: 'Hay que cruzar el río sin romper el único puente.',
     brief: ['El único puente del río Morcilla lo vigilan las tropas {de}. Cobran peaje y encima no dan recibo.', 'Cruzad y echadlas. El puente es de madera y del siglo pasado, así que con las granadas, un poquito de cuidado.'],
     map: rio, crates: 0.15,
@@ -111,7 +111,7 @@ export const REGION1: MissionDef[] = [
     news: ['Se acabó el peaje', 'El puente de la Morcilla vuelve a ser gratis. Los vecinos lo celebran cruzándolo sin necesidad.'],
   },
   {
-    id: 'siesta', region: 1, title: 'La siesta del guarda', place: 'el cortijo de Duermevela', deploy: 5, turnTime: 40, at: [146, 334],
+    id: 'siesta', region: 1, title: 'La siesta del guarda', place: 'el cortijo de Duermevela', deploy: 5, turnTime: 40, at: [148, 314],
     hook: 'Un granero, un campo de minas y cinco guardas durmiendo.',
     brief: ['Son las cuatro de la tarde y el enemigo duerme. No hay mejor momento para invadir a alguien.', 'Meted a tres marranos en el granero. Los guardas se despiertan con un tiro o una explosión, y el campo está minado. La bayoneta, en cambio, es muy discreta.'],
     map: cortijo, crates: 0,
@@ -129,7 +129,7 @@ export const REGION1: MissionDef[] = [
     news: ['Asalto al granero a la hora de la siesta', 'El enemigo no presentará queja: no se ha enterado todavía.'],
   },
   {
-    id: 'cocinero', region: 1, title: 'Se ha perdido un cocinero', place: 'el olivar de Pringue', deploy: 5, at: [218, 300],
+    id: 'cocinero', region: 1, title: 'Se ha perdido un cocinero', place: 'el olivar de Pringue', deploy: 5, at: [196, 186],
     hook: 'Rescata a Fermín Cazuela antes de que nadie más cocine.',
     brief: ['El enemigo ha capturado a Fermín Cazuela, nuestro cocinero. La tropa lleva tres días comiendo lo que guisa el sargento.', 'Está en una jaula en mitad del olivar. Con que uno se acerque, lo suelta. Traedlo vivo: nadie más sabe hacer las migas.'],
     map: olivar, crates: 0.15,
@@ -149,7 +149,7 @@ export const REGION1: MissionDef[] = [
     news: ['¡Hay migas!', 'Fermín Cazuela regresa a los fogones. La tropa llora de emoción y de cebolla.'],
   },
   {
-    id: 'polvorin', region: 1, title: 'El polvorín de Don Gorrino', place: 'el cerro de la ermita', deploy: 5, at: [282, 344],
+    id: 'polvorin', region: 1, title: 'El polvorín de Don Gorrino', place: 'el cerro de la ermita', deploy: 5, at: [262, 318],
     hook: 'Tres casetas llenas de pólvora al lado de una ermita.',
     brief: ['Las tropas {de} guardan la pólvora de toda la región en tres casetas, al lado de una ermita del siglo doce.', 'Volad las casetas, pero no os arriméis: lo de dentro es de primera. Y a la ermita ni tocarla, que luego el obispo me llama a mí.'],
     map: cerro, crates: 0.15,

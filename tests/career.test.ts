@@ -3,7 +3,7 @@ import { missionSetup, MISSIONS } from '../src/campaign';
 import { Rng } from '../src/core/rng';
 import { CLASS_IDS, CLASSES } from '../src/data/classes';
 import { PLAYABLE_NATIONS } from '../src/data/nations';
-import { castOf, canPromote, currentCareer, demote, doneCount, dropCareer, earned, finished, frontier, isOpen, loadCareer, medals, medalsOf, newCareer, nextMission, pathCost, promote, refund, regionOpen, saveCareer, settle, SQUAD, squadSetup, SQUADS, suggest, summary, type Career } from '../src/game/career';
+import { castOf, canPromote, currentCareer, demote, doneCount, dropCareer, earned, finished, frontier, isOpen, loadCareer, medals, medalsOf, newCareer, nextMission, pathCost, promote, reckon, refund, regionOpen, saveCareer, settle, SQUAD, squadSetup, SQUADS, suggest, summary, type Career } from '../src/game/career';
 import { Chronicle } from '../src/game/chronicle';
 import { pack, unpack } from '../src/game/storage';
 import { Battle } from '../src/sim/battle';
@@ -73,6 +73,13 @@ describe('carrera de campaña', () => {
     // Aunque caiga un ejército entero, no se repite nombre.
     for (let i = 0; i < 12; i++) play(c, 'aperitivo', false, 5);
     const all = [...c.pigs.map((p) => p.name), ...c.fallen.map((f) => f.name)]; expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('una batalla abandonada con muerte definitiva también pasa factura', () => {
+    const c = newCareer('espana', 1, true, 'Los Siestas', 11), id = c.pigs[2]!.id;
+    c.limbo.push({ id, mission: 'puente', cause: 'agua', kills: 1 }); saveCareer(c);
+    const d = loadCareer('espana')!, o = reckon(d, new Rng(1));
+    expect(o.fell).toHaveLength(1); expect(o.fresh).toHaveLength(1); expect(d.limbo).toHaveLength(0); expect(d.pigs).toHaveLength(SQUAD); expect(d.pigs.some((p) => p.id === id)).toBe(false); expect(d.fallen[0]).toMatchObject({ mission: 'puente', kills: 1, gone: true });
   });
 
   it('asciende pagando, no se salta rangos y devuelve casi todo al volver a recluta', () => {

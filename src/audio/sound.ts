@@ -181,6 +181,8 @@ export class Sound {
   }
   /** Locutor o personaje fuera de escena. */
   narrate(text: string, who: string): void { this.say(text, who === 'lobo' ? 'lobos' : 'espana', who === 'morcon' ? 5 : who === 'locutor' ? 2 : 3); }
+  /** Sonido de fondo de una página: el proyector del noticiario. */
+  ambient: FxId | null = null;
   hushVoices(): void { this.speaking = 0; try { speechSynthesis?.cancel(); } catch { /* sin voz */ } }
 
   // ── Combate ────────────────────────────────────────────────────────────────
@@ -248,7 +250,7 @@ export class Sound {
   frame(dt: number, v: BattleView | null): void {
     const { ctx } = this; if (!ctx) return; this.stamp++; this.songs!.frame(); const now = ctx.currentTime;
     if (this.quietT && now > this.quietT) { this.quietT = 0; this.quietTo = 1; this.duck.gain.setTargetAtTime(1, now, 0.35); }
-    if (v && ctx.state === 'running') this.listen(dt, v); else if (!v) { this.heard.clear(); this.planeT = 0; }
+    if (v && ctx.state === 'running') this.listen(dt, v); else if (!v) { this.heard.clear(); this.planeT = 0; if (this.ambient && ctx.state === 'running') this.hum('pagina', this.ambient, 0.55); }
     for (const [k, l] of [...this.loops]) if (this.stamp - l.seen > 1) this.hush(k, l, k.startsWith('fondo') ? 0.5 : 0.07);
   }
   private listen(dt: number, v: BattleView): void {

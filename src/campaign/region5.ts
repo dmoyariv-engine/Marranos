@@ -76,7 +76,7 @@ const castillo = () => {
 
 export const REGION5: MissionDef[] = [
   {
-    id: 'hielo', region: 5, title: 'Hielo fino', place: 'el lago Berza', deploy: 5, at: [700, 118],
+    id: 'hielo', region: 5, title: 'Hielo fino', place: 'el lago Berza', deploy: 5, at: [744, 176],
     hook: 'Han acampado encima de un lago helado. En serio.',
     brief: ['El lago Berza está helado y las tropas {de} han montado el campamento justo encima. No os riais todavía.', 'Dejad que la naturaleza haga su trabajo. Y que la dinamita haga el suyo: ese hielo tiene un palmo de grosor.'],
     map: lago, crates: 0.25,
@@ -89,7 +89,7 @@ export const REGION5: MissionDef[] = [
     news: ['Se rompe el hielo entre los dos ejércitos', 'Y con el hielo, tres tiendas, una cocina y la moral del enemigo.'],
   },
   {
-    id: 'nidos', region: 5, title: 'Cinco nidos y un trineo', place: 'el puerto del Sabañón', deploy: 5, at: [780, 156],
+    id: 'nidos', region: 5, title: 'Cinco nidos y un trineo', place: 'el puerto del Sabañón', deploy: 5, at: [652, 156],
     hook: 'Cinco ametralladoras y un trineo volcado.',
     brief: ['Cinco nidos de ametralladoras cubren el puerto. Quien los puso ahí sabía lo que hacía. Quien os manda a quitarlos, no tanto.', 'El trineo de intendencia volcó en la ladera del este con todos los explosivos. Pasad por allí primero.'],
     map: puerto, crates: 0.2,
@@ -103,7 +103,7 @@ export const REGION5: MissionDef[] = [
     news: ['El puerto queda abierto y muy agujereado', 'Los esquiadores estrenan cinco baches nuevos.'],
   },
   {
-    id: 'tren', region: 5, title: 'El último tren', place: 'la estación de Rabo Frío', deploy: 5, at: [842, 98],
+    id: 'tren', region: 5, title: 'El último tren', place: 'la estación de Rabo Frío', deploy: 5, at: [658, 84],
     hook: 'Nueve toneladas de queso y seis rondas de espera.',
     brief: ['El último tren sale en la ronda siete con nueve toneladas de queso curado. Es toda la reserva nacional.', 'Protegedlo hasta entonces. Si perdemos ese vagón, el invierno va a ser muy largo y muy triste.'],
     map: estacion, crates: 0.35,
@@ -118,7 +118,7 @@ export const REGION5: MissionDef[] = [
     news: ['El queso llega con seis minutos de retraso', 'Es la primera vez que un tren sale con más agujeros que su mercancía.'],
   },
   {
-    id: 'sabanon', region: 5, title: 'Operación Sabañón', place: 'el campo de Moncloska', deploy: 3, at: [896, 160],
+    id: 'sabanon', region: 5, title: 'Operación Sabañón', place: 'el campo de Moncloska', deploy: 3, at: [716, 132],
     hook: 'Dos presos, tres rescatadores y un avión con prisa.',
     brief: ['Dos de los nuestros llevan un mes presos en Moncloska. Los usan de muñecos de nieve para entretener a la guardia.', 'Vais tres. Soltadlos y llevadlos a la loma del este, donde os recogerá un avión. No esperará mucho: tiene otro compromiso.'],
     map: campo, crates: 0,
@@ -138,7 +138,7 @@ export const REGION5: MissionDef[] = [
     news: ['Los muñecos de nieve se han fugado', 'La guardia de Moncloska sigue buscando dos zanahorias.'],
   },
   {
-    id: 'castillo', region: 5, title: 'El castillo de Fríoburgo', place: 'el castillo de Fríoburgo', deploy: 5, at: [940, 90], crates: 0.25,
+    id: 'castillo', region: 5, title: 'El castillo de Fríoburgo', place: 'el castillo de Fríoburgo', deploy: 5, at: [802, 124], crates: 0.25,
     hook: 'Murallas de cuatro metros y un general con calefacción.',
     brief: ['El general {de} se ha encerrado en el castillo de Fríoburgo con calefacción, víveres y un piano. No piensa salir.', 'Entrad y convencedlo. Hay una puerta, hay una muralla y hay una pieza de artillería que se dejaron fuera. Escoged vosotros los modales.'],
     map: castillo, music: 'jefe',

@@ -39,12 +39,13 @@ export function sheet(ctx: Ctx, title: string, body: (HTMLElement | null)[], but
 export function openHelp(ctx: Ctx, onClose: () => void): void { sheet(ctx, 'Controles', [helpTable(ctx.input.device)], [{ t: 'Entendido', go: (c) => { c(); onClose(); } }], onClose); }
 
 /** Menú de pausa. */
-export function openPause(ctx: Ctx, title: string, o: { resume: () => void; restart: () => void; quit: () => void; quitText: string }): () => void {
+export function openPause(ctx: Ctx, title: string, o: { resume: () => void; restart: () => void; quit: () => void; quitText: string; lose?: string }): () => void {
+  const lose = o.lose ?? 'Se pierde lo que llevas de batalla.';
   const close = (): void => { end(); root.remove(); }, go = (f: () => void) => (): void => { ctx.sound.click(); close(); f(); };
   const ask = (t: string, text: string, yes: string, f: () => void) => (): void => { ctx.sound.click(); sheet(ctx, t, [h('p', null, text)], [{ t: yes, cls: '', go: (c) => { c(); close(); f(); } }, { t: 'Mejor no', cls: 'claro', go: (c) => c() }], () => undefined, 'chica'); };
   const root = h('div', { class: 'velo' }, h('div', { class: 'papel hoja chica', role: 'dialog', 'aria-label': 'Pausa' }, h('div', { class: 'cabecera' }, h('h2', null, 'Pausa para el bocata')), h('p', null, title), h('div', { class: 'columna' },
     h('button', { class: 'btn', onclick: go(o.resume) }, 'Seguir'), h('button', { class: 'btn claro', onclick: () => { ctx.sound.click('abre'); openHelp(ctx, () => undefined); } }, 'Controles'), h('button', { class: 'btn claro', onclick: () => { ctx.sound.click('abre'); openOptions(ctx); } }, icon('engranaje'), 'Opciones'),
-    h('button', { class: 'btn claro', onclick: ask('¿Empezar de nuevo?', 'Se pierde lo que llevas de batalla.', 'Empezar de nuevo', o.restart) }, 'Empezar de nuevo'), h('button', { class: 'btn claro', onclick: ask('¿Retirada?', 'Se pierde lo que llevas de batalla.', o.quitText, o.quit) }, icon('salir'), o.quitText))));
+    h('button', { class: 'btn claro', onclick: ask('¿Empezar de nuevo?', lose, 'Empezar de nuevo', o.restart) }, 'Empezar de nuevo'), h('button', { class: 'btn claro', onclick: ask('¿Retirada?', lose, o.quitText, o.quit) }, icon('salir'), o.quitText))));
   ctx.ui.append(root);
   const end = ctx.input.menu(root, go(o.resume));
   (root.querySelector('.btn') as HTMLElement).focus({ preventScroll: true });

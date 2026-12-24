@@ -23,6 +23,8 @@ export interface Career {
   pigs: Recruit[]; fallen: Fallen[]; spent: number; done: Record<string, MissionRecord>;
   /** Noticiarios ya vistos: del 1 al 6, uno por región; el 7 es el final. */
   reels: number[]; tries: number; time: number; born: number; next: number;
+  /** Bajas definitivas de una batalla sin terminar: cerrar la ventana no resucita a nadie. */
+  limbo: { id: number; mission: string; cause: DeathCause; kills: number }[];
 }
 
 /** Nombres de pelotón que se le ocurren a cada ejército. */
@@ -51,7 +53,7 @@ const fresh = (c: Pick<Career, 'nation' | 'pigs' | 'fallen' | 'next'>, rng: Rng)
 };
 
 export function newCareer(nation: NationId, difficulty: number, iron: boolean, squad: string, seed = (Math.random() * 1e9) | 0): Career {
-  const c: Career = { v: 1, nation, difficulty, iron, squad: squad.trim().slice(0, 28) || SQUADS[nation][0]!, pigs: [], fallen: [], spent: 0, done: {}, reels: [], tries: 0, time: 0, born: Date.now(), next: 1 }, rng = new Rng(seed);
+  const c: Career = { v: 1, nation, difficulty, iron, squad: squad.trim().slice(0, 28) || SQUADS[nation][0]!, pigs: [], fallen: [], spent: 0, done: {}, reels: [], tries: 0, time: 0, born: Date.now(), next: 1, limbo: [] }, rng = new Rng(seed);
   while (c.pigs.length < SQUAD) c.pigs.push(fresh(c, rng));
   return c;
 }
@@ -116,12 +118,20 @@ export function bury(c: Career, id: number, mission: string, cause: DeathCause, 
   return p;
 }
 
+const refill = (c: Career, rng: Rng): Recruit[] => { const l: Recruit[] = []; while (c.pigs.length < SQUAD) { const r = fresh(c, rng); c.pigs.push(r); l.push(r); } return l; };
+/** Pasa cuentas de una batalla abandonada con muerte definitiva. */
+export function reckon(c: Career, rng: Rng): { fell: Recruit[]; fresh: Recruit[] } {
+  const fell = c.limbo.map((q) => bury(c, q.id, q.mission, q.cause, q.kills, rng)).filter((p): p is Recruit => !!p);
+  c.limbo = [];
+  return { fell, fresh: refill(c, rng) };
+}
+
 export interface Outcome { won: boolean; first: boolean; gains: { win: boolean; clean: boolean; challenge: boolean; extra: boolean }; got: MissionRecord; fell: Recruit[]; fresh: Recruit[]; region: number | null; finished: boolean }
 
 /** Cierra una misión: medallas, estadísticas, heridos y reemplazos. */
 export function settle(c: Career, m: MissionDef, log: Chronicle, rng: Rng): Outcome {
   const { b } = log, won = log.won(0), mine = b.pigs.filter((p) => p.ref), byId = new Map(c.pigs.map((p) => [p.id, p])), old = c.done[m.id], before = regionDone(c, m.region), over = finished(c);
-  c.tries++; c.time += Math.round(b.time);
+  c.tries++; c.time += Math.round(b.time); c.limbo = [];
   const down = mine.filter((p) => p.dead);
   for (const q of mine) { const p = byId.get(Number(q.ref)); if (p) { p.battles++; p.dmg += Math.round(q.stats.dmg); p.healed += Math.round(q.stats.healed); } }
   const fell: Recruit[] = [];
@@ -129,8 +139,7 @@ export function settle(c: Career, m: MissionDef, log: Chronicle, rng: Rng): Outc
   if (won || c.iron) for (const q of down) { const p = byId.get(Number(q.ref)); if (p && c.pigs.includes(p)) { bury(c, p.id, m.id, q.cause ?? 'explosion', q.stats.kills, rng); fell.push(p); p.falls++; } }
   for (const q of mine) { const p = byId.get(Number(q.ref)); if (p) p.kills += q.stats.kills; }
   if (won) for (const p of c.pigs) p.rest = fell.includes(p) ? 1 : Math.max(0, p.rest - 1);
-  const newcomers: Recruit[] = [];
-  while (c.pigs.length < SQUAD) { const r = fresh(c, rng); c.pigs.push(r); newcomers.push(r); }
+  const newcomers = refill(c, rng);
   const got: MissionRecord = { clean: won && !down.length, challenge: won && m.challenge.ok(log), extra: won && log.medals.some((id) => b.pigs[id]?.team === 0), rounds: Math.max(1, b.round) };
   const gains = { win: won && !old, clean: got.clean && !old?.clean, challenge: got.challenge && !old?.challenge, extra: got.extra && !old?.extra };
   if (won) c.done[m.id] = { clean: got.clean || !!old?.clean, challenge: got.challenge || !!old?.challenge, extra: got.extra || !!old?.extra, rounds: old ? Math.min(old.rounds, got.rounds) : got.rounds };
@@ -141,7 +150,7 @@ export function settle(c: Career, m: MissionDef, log: Chronicle, rng: Rng): Outc
 
 const key = (n: NationId): string => `campana:${n}`;
 const valid = (c: Career | null): c is Career => !!c && c.v === 1 && Array.isArray(c.pigs) && c.pigs.length > 0 && c.pigs.every((p) => !!CLASSES[p.cls]) && !!NATIONS[c.nation];
-export function loadCareer(n: NationId): Career | null { const c = load<Career | null>(key(n), () => null); return valid(c) ? c : null; }
+export function loadCareer(n: NationId): Career | null { const c = load<Career | null>(key(n), () => null); if (!valid(c)) return null; c.limbo ??= []; return c; }
 export const saveCareer = (c: Career): void => { save(key(c.nation), c); write('campana:actual', c.nation); };
 export const dropCareer = (n: NationId): void => { save(key(n), null); if (read('campana:actual') === n) write('campana:actual', ''); };
 /** La última campaña jugada. */

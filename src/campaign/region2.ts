@@ -87,7 +87,7 @@ const mesa = () => new MapBuilder({ id: 'c10', name: 'Punta Tocino', size: 96, b
 
 export const REGION2: MissionDef[] = [
   {
-    id: 'panceta', region: 2, title: 'Desembarco en Playa Panceta', place: 'Playa Panceta', deploy: 5, at: [372, 470],
+    id: 'panceta', region: 2, title: 'Desembarco en Playa Panceta', place: 'Playa Panceta', deploy: 5, at: [378, 394],
     hook: 'Minas, alambre, un búnker y aguas cristalinas.',
     brief: ['A las seis cero cero desembarcáis en Playa Panceta. Según el folleto hay aguas cristalinas. Según el vigía, minas, alambre y un búnker.', 'Subid al acantilado por cualquiera de los dos barrancos y echad a las tropas {de}. Las toallas se quedan en el barco.'],
     map: playa,
@@ -100,7 +100,7 @@ export const REGION2: MissionDef[] = [
     news: ['Verano movido en Playa Panceta', 'Los bañistas se quejan del ruido, de la metralla y del precio de las hamacas.'],
   },
   {
-    id: 'faro', region: 2, title: 'El faro del fin del mundo', place: 'Punta Careta', deploy: 5, at: [452, 424],
+    id: 'faro', region: 2, title: 'El faro del fin del mundo', place: 'Punta Careta', deploy: 5, at: [470, 406],
     hook: 'Que no se apague la luz en seis rondas.',
     brief: ['El faro de Punta Careta es lo único que evita que nuestros barcos acaben en las rocas. El enemigo quiere apagarlo a cañonazos, que es como apagan ellos las cosas.', 'Aguantad seis rondas. Os he dejado minas, sacos y un mortero. Llegarán por mar y por aire.'],
     map: faro, crates: 0.3,
@@ -115,7 +115,7 @@ export const REGION2: MissionDef[] = [
     news: ['El faro sigue dando la lata', 'Los vecinos llevan cien años sin dormir por culpa de la luz. Hoy brindan por ella.'],
   },
   {
-    id: 'percebes', region: 2, title: 'Tres islas y un percebe', place: 'el archipiélago de los Percebes', deploy: 5, at: [520, 486],
+    id: 'percebes', region: 2, title: 'Tres islas y un percebe', place: 'el archipiélago de los Percebes', deploy: 5, at: [430, 486],
     hook: 'El almirante cumple años y quiere marisco.',
     brief: ['El almirante cumple años y quiere percebes. No es broma. Ojalá lo fuera.', 'Hay tres cajas repartidas por los islotes y un muelle que no llega a todas partes. Tenéis un tanque que flota. El enemigo tiene otro, y también hambre.'],
     map: islas, crates: 0.2,
@@ -129,7 +129,7 @@ export const REGION2: MissionDef[] = [
     news: ['Feliz cumpleaños, mi almirante', 'El homenajeado sopla las velas y pide un deseo: más percebes.'],
   },
   {
-    id: 'regata', region: 2, title: 'Regata de tanques', place: 'la bahía del Tocino', deploy: 5, at: [590, 432],
+    id: 'regata', region: 2, title: 'Regata de tanques', place: 'la bahía del Tocino', deploy: 5, at: [532, 484],
     hook: 'Dos anfibios contra dos anfibios. Gana el que flote.',
     brief: ['Cada verano se corre la regata de la bahía. Este año se inscriben dos anfibios {de} contra dos nuestros, y la organización ha decidido que se puede disparar.', 'Que no quede ninguno enfrente. Hay premio, pero me lo he quedado yo.'],
     map: bahia, crates: 0.25,
@@ -140,7 +140,7 @@ export const REGION2: MissionDef[] = [
     news: ['Medalla de oro y de plomo en la regata', 'El jurado descalifica al rival por hundirse antes de la meta.'],
   },
   {
-    id: 'zepelin', region: 2, title: 'El zepelín de la mortadela', place: 'Punta Tocino', deploy: 5, at: [656, 492],
+    id: 'zepelin', region: 2, title: 'El zepelín de la mortadela', place: 'Punta Tocino', deploy: 5, at: [638, 484],
     hook: 'Nueve toneladas de mortadela a punto de zarpar.',
     brief: ['Un zepelín cargado de mortadela de contrabando está amarrado en lo alto de Punta Tocino. Con lo que lleva dentro, el enemigo come hasta Navidad.', 'Zarpa al acabar la ronda diez. Derribadlo antes. Arde que da gusto, así que procurad no estar debajo.'],
     map: mesa,

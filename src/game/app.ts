@@ -22,11 +22,13 @@ import { Menus, type Page } from './menus';
 import { battleNews } from './report';
 import { settings } from './settings';
 import { dailySetup, saveDaily, skirmishSpec, streak, today, type DailyRecord, type SkirmishSetup } from './skirmish';
+import { War } from './war';
 
 /** Reparte el juego en pantallas y mueve el reloj. */
 export class App implements Ctx {
   readonly stage: Stage; readonly input: Input; readonly studio: Studio; readonly ui: HTMLElement; readonly sound = new Sound(); readonly feats: Feats;
   readonly curtain: Curtain;
+  readonly war: War = new War(this);
   scene: Scene | null = null;
   private last = 0;
   /** En pruebas el reloj lo lleva el guion. */
@@ -54,7 +56,7 @@ export class App implements Ctx {
   // ── Menús ──────────────────────────────────────────────────────────────────
 
   /** Ejército con el que se identifica el jugador en los menús. */
-  get nation(): NationId { return 'espana'; }
+  get nation(): NationId { return this.war.nation; }
 
   /** Abre una página bajando el telón si hay que cambiar de decorado. */
   open(make: () => Page): void {
@@ -83,11 +85,11 @@ export class App implements Ctx {
   skirmish(): void { this.open(() => skirmishPage(this)); }
   arsenal(): void { this.open(() => arsenalPage(this)); }
   credits(): void { this.open(() => creditsPage(this)); }
-  campaign(): void { this.title(); }
+  campaign(): void { this.war.enter(); }
   daily(): void { this.open(() => dailyPage(this)); }
   training(): void { this.title(); }
   trophies(): void { this.open(() => featsPage(this)); }
-  get career(): { note: string } | null { return null; }
+  get career(): { note: string } | null { return this.war.note; }
 
   // ── Batallas ───────────────────────────────────────────────────────────────
 

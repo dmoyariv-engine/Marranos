@@ -30,6 +30,12 @@ export interface BattleSpec {
   music?: string;
   /** No cuenta para los logros. */
   unranked?: boolean;
+  /** Se entera de cada suceso: la campaña apunta las bajas en el momento. */
+  watch?: (e: GameEvent, log: Chronicle) => void;
+  /** Aviso al abandonar o empezar de nuevo. */
+  lose?: string;
+  /** Qué hacer al empezar de nuevo, si no vale con repetir la misma batalla. */
+  again?: () => void;
 }
 
 const SLOTS: WeaponCat[] = ['cuerpo', 'fuego', 'lanzable', 'pesada', 'trampa', 'aire', 'apoyo'];
@@ -253,7 +259,7 @@ export class BattleScreen implements Scene {
   private pause(): void {
     if (this.paused) return;
     this.shutMenu(); this.freeze(); this.ctx.sound.click('abre');
-    openPause(this.ctx, this.spec.title, { resume: () => this.thaw(), restart: () => this.out.restart(), quit: () => this.out.quit(), quitText: this.spec.quitText });
+    openPause(this.ctx, this.spec.title, { resume: () => this.thaw(), restart: this.spec.again ?? ((): void => this.out.restart()), quit: () => this.out.quit(), quitText: this.spec.quitText, ...(this.spec.lose ? { lose: this.spec.lose } : {}) });
   }
 
   // ── Mapa ───────────────────────────────────────────────────────────────────
@@ -332,7 +338,7 @@ export class BattleScreen implements Scene {
 
   private on(e: GameEvent): void {
     const { b, view } = this.ses;
-    this.log.on(e); this.hud.on(e); this.ctx.sound.event(e, view); this.coach?.on(e);
+    this.log.on(e); this.hud.on(e); this.ctx.sound.event(e, view); this.coach?.on(e); this.spec.watch?.(e, this.log);
     if (MARK.has(e.t) && !this.spec.unranked) this.ctx.feats.check(this.log, e.t === 'fin', b.teams.find((t) => t.control === 'humano')?.side ?? -1);
     switch (e.t) {
       case 'turno': case 'elige':

@@ -12,6 +12,8 @@ export interface News {
   photo: Tableau; caption: string; date: string; price: string;
   teams: TeamRow[]; pigs: PigRow[];
   obits: { name: string; role: string; text: string }[];
+  /** Título de la sección de caídos, si no son esquelas. */
+  obitsHead?: string;
   ad: { t: string; d: string };
   /** Recuadro propio: medallas, desafío o resultado del día. */
   box?: Kid;
@@ -36,7 +38,7 @@ export function newsPage(app: App, n: News): Page {
     h('div', { class: 'faldon' },
       h('section', null, h('h2', null, 'Hoja de servicios'), h('table', { class: 'parte' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Marrano'), h('th', { scope: 'col' }, 'Bajas'), h('th', { scope: 'col' }, 'Daño'), h('th', { scope: 'col' }, 'Cura'))),
         h('tbody', null, ...n.pigs.map((p) => h('tr', { class: p.dead ? 'caido' : '' }, h('th', { scope: 'row' }, h('span', null, p.name, h('small', null, p.star ? `${p.role}. El mejor del día` : p.role))), h('td', null, String(p.kills)), h('td', null, String(p.dmg)), h('td', null, String(p.healed))))))),
-      h('section', { class: 'esquelas' }, h('h2', null, n.obits.length ? 'Esquelas' : 'Ecos de sociedad'), ...(n.obits.length ? n.obits.slice(0, 5).map((o) => h('p', null, h('b', null, o.name), `, ${o.role}. ${o.text}`)) : [h('p', null, n.won ? 'Hoy no hay esquelas. El redactor de esta sección pide trabajo.' : 'Sin esquelas que publicar, de momento.')])),
+      h('section', { class: 'esquelas' }, h('h2', null, n.obits.length ? n.obitsHead ?? 'Esquelas' : 'Ecos de sociedad'), ...(n.obits.length ? n.obits.slice(0, 5).map((o) => h('p', null, h('b', null, o.name), `, ${o.role}. ${o.text}`)) : [h('p', null, n.won ? 'Hoy no hay esquelas. El redactor de esta sección pide trabajo.' : 'Sin esquelas que publicar, de momento.')])),
       h('aside', { class: 'anuncio' }, h('b', null, n.ad.t), h('p', null, n.ad.d)))),
   h('div', { class: 'botones prensa-botones' }, ...buttons));
   return { el, back: last.go, focus: buttons[0]!, music: n.won ? `victoria:${n.nation}` : 'derrota' };

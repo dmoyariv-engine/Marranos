@@ -92,7 +92,7 @@ const cresta = () => new MapBuilder({ id: 'c15', name: 'Valle de la Gorda', size
 
 export const REGION3: MissionDef[] = [
   {
-    id: 'trincheras', region: 3, title: 'Sin novedad en la pocilga', place: 'la tierra de nadie', deploy: 5, at: [118, 208],
+    id: 'trincheras', region: 3, title: 'Sin novedad en la pocilga', place: 'la tierra de nadie', deploy: 5, at: [556, 246],
     hook: 'Once meses de trinchera y cuarenta centímetros ganados.',
     brief: ['Llevamos once meses en esta trinchera. En todo ese tiempo el frente se ha movido cuarenta centímetros, y fue por un corrimiento de tierras.', 'Hoy se acaba. Cruzad la tierra de nadie, que enseguida veréis por qué no la quiere nadie, y echad a las tropas {de} de la trinchera de enfrente.'],
     map: trincheras,
@@ -106,7 +106,7 @@ export const REGION3: MissionDef[] = [
     news: ['El frente avanza cuarenta y siete metros', 'Es el mayor progreso del siglo. Los mapas nuevos salen el lunes.'],
   },
   {
-    id: 'codillo', region: 3, title: 'El paso del Codillo', place: 'el paso del Codillo', deploy: 5, turnTime: 22, at: [196, 158],
+    id: 'codillo', region: 3, title: 'El paso del Codillo', place: 'el paso del Codillo', deploy: 5, turnTime: 22, at: [456, 254],
     hook: 'Un desfiladero, cuatro tiradores y mucha prisa.',
     brief: ['El paso del Codillo es el único camino al otro valle. Lo vigilan cuatro tiradores que nunca han fallado un blanco, y esta vez el blanco sois vosotros.', 'Que lleguen tres al final del desfiladero. No hace falta ganar a nadie. Hace falta correr.'],
     map: paso, crates: 0,
@@ -121,7 +121,7 @@ export const REGION3: MissionDef[] = [
     news: ['Tres marranos y un récord de los mil metros', 'El comité olímpico pregunta si los disparos de salida eran necesarios.'],
   },
   {
-    id: 'barro', region: 3, title: 'Ocho días de barro', place: 'el fortín Chapoteo', deploy: 5, at: [286, 192],
+    id: 'barro', region: 3, title: 'Ocho días de barro', place: 'el fortín Chapoteo', deploy: 5, at: [352, 218],
     hook: 'Rodeados por todas partes, que es una ventaja.',
     brief: ['Estáis rodeados. Lo bueno de estar rodeado es que se puede disparar en cualquier dirección.', 'El relevo llega en la ronda ocho. Aguantad el fortín hasta entonces. Tenéis minas, una pala y un nido de ametralladoras casi sin estrenar.'],
     map: fortin, crates: 0.35,
@@ -137,7 +137,7 @@ export const REGION3: MissionDef[] = [
     news: ['El fortín aguanta; las botas, no', 'La guarnición sale del barro con honores y sin zapatos.'],
   },
   {
-    id: 'croqueta', region: 3, title: 'Operación Croqueta', place: 'la estación Croqueta', deploy: 3, at: [368, 146],
+    id: 'croqueta', region: 3, title: 'Operación Croqueta', place: 'la estación Croqueta', deploy: 3, at: [410, 130],
     hook: 'De noche, tres marranos y cero ruido.',
     brief: ['Misión nocturna para tres marranos con buena vista y poca conversación.', 'Volad la antena y el generador. Si la antena sigue en pie en la ronda seis, pedirán refuerzos por radio y se los van a mandar. Sin generador se quedan a oscuras y disparan fatal.'],
     map: base, crates: 0, music: 'batalla:montana',
@@ -155,7 +155,7 @@ export const REGION3: MissionDef[] = [
     news: ['Apagón general en la estación Croqueta', 'La compañía eléctrica culpa a los pájaros. Los pájaros piden abogado.'],
   },
   {
-    id: 'gorda', region: 3, title: 'La Gorda', place: 'el valle de la Gorda', deploy: 5, at: [452, 210],
+    id: 'gorda', region: 3, title: 'La Gorda', place: 'el valle de la Gorda', deploy: 5, at: [528, 140],
     hook: 'Tres cañones enormes y un solo mote.',
     brief: ['La Gorda es un cañón. Bueno, son tres, pero el nombre ya estaba puesto.', 'Nos está bombardeando el pueblo desde la cresta. Subid y calladla. Si alguno sabe usarla, que no se corte.'],
     map: cresta, crates: 0.25,
