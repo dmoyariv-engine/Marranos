@@ -50,6 +50,11 @@ const LAND: Record<string, string> = { dehesa: 'campo', costa: 'mar', montana: '
 /** Bichos que se oyen de fondo en cada sitio, de día y de noche. */
 const FAUNA: Record<string, [day: FxId[], night: FxId[]]> = { dehesa: [['pajaro', 'pajaro', 'pajaro', 'cuervo'], ['grillo', 'grillo', 'buho']], costa: [['gaviota', 'gaviota', 'pajaro'], ['grillo', 'gaviota']], montana: [['pajaro', 'cuervo', 'cuervo'], ['buho', 'grillo']], desierto: [['cuervo'], ['grillo', 'grillo']], nieve: [['cuervo'], ['buho']], volcan: [[], []], pantano: [['rana', 'rana', 'pajaro', 'cuervo'], ['rana', 'rana', 'grillo', 'buho']] };
 
+/** Voz del móvil que presta la app de Android: su navegador interno no trae `speechSynthesis`. */
+interface PhoneVoice { habla(text: string, lang: string, volume: number, rate: number, pitch: number): boolean; calla(): void }
+type PhoneWindow = Window & { MarranosVoz?: PhoneVoice; marranosCallado?: () => void };
+const phoneVoice = (): PhoneVoice | undefined => (window as PhoneWindow).MarranosVoz;
+
 /** Todo lo que suena. */
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private fxBus!: GainNode; private uiBus!: GainNode; private voiceBus!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private send!: GainNode;
@@ -70,7 +75,7 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume().catch(() => undefined); return; }
     if (typeof AudioContext === 'undefined') return;
     try { this.build(new AudioContext({ latencyHint: 'interactive' })); } catch { return; }
-    document.addEventListener('visibilitychange', () => { const c = this.ctx!; if (document.hidden) { try { speechSynthesis?.cancel(); } catch { /* sin voz */ } void c.suspend().catch(() => undefined); } else void c.resume().catch(() => undefined); });
+    document.addEventListener('visibilitychange', () => { const c = this.ctx!; if (document.hidden) { phoneVoice()?.calla(); try { speechSynthesis?.cancel(); } catch { /* sin voz */ } void c.suspend().catch(() => undefined); } else void c.resume().catch(() => undefined); });
     void this.ctx!.resume().catch(() => undefined);
     if (this.want) { const w = this.want; this.want = null; this.songs!.play(w.id, w.first); }
   }
@@ -164,11 +169,15 @@ export class Sound {
   /** Un marrano habla: con la voz del navegador si la hay, y si no en su propio idioma de gruñidos. */
   say(text: string, nation: NationId, seed: number, at: Spot | null = null): void {
     const { ctx } = this; if (!ctx || ctx.state !== 'running' || settings.voice < 0.02) return;
-    const now = ctx.currentTime, v = settings.speech ? this.tongue(NATIONS[nation].voice) : null; if (now < this.speaking) { this.play('oink', { v: 0.5, at, bus: 'voz', rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
+    const now = ctx.currentTime, app = settings.speech ? phoneVoice() : undefined, v = settings.speech && !app ? this.tongue(NATIONS[nation].voice) : null; if (now < this.speaking) { this.play('oink', { v: 0.5, at, bus: 'voz', rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
     if (v) {
       const u = new SpeechSynthesisUtterance(text.replace(/[«»*]/g, '')); u.voice = v; u.lang = v.lang; u.volume = clamp01(settings.voice * settings.master * 1.1); u.rate = 1.12; u.pitch = 0.65 + ((seed * 0.618) % 1) * 1.05;
       const secs = 0.5 + text.length * 0.062; this.speaking = now + secs; this.hold(0.42, secs); this.play('oink', { v: 0.55, at, bus: 'voz' }); u.onend = u.onerror = () => { this.speaking = Math.min(this.speaking, ctx.currentTime + 0.1); };
       try { speechSynthesis.speak(u); return; } catch { this.speaking = 0; }
+    }
+    if (app?.habla(text.replace(/[«»*]/g, ''), NATIONS[nation].voice, clamp01(settings.voice * settings.master * 1.1), 1.12, 0.65 + ((seed * 0.618) % 1) * 1.05)) {
+      const secs = 0.5 + text.length * 0.062; this.speaking = now + secs; this.hold(0.42, secs); this.play('oink', { v: 0.55, at, bus: 'voz' });
+      (window as PhoneWindow).marranosCallado = () => { this.speaking = Math.min(this.speaking, ctx.currentTime + 0.1); }; return;
     }
     const key = `${nation}${seed % 97}${text}`; let p = this.phrases.get(key);
     if (!p) { p = this.phrase(text, nation, seed); this.phrases.set(key, p); if (this.phrases.size > 40) for (const k of this.phrases.keys()) if (!k.startsWith('m_')) { this.phrases.delete(k); break; } }
@@ -183,7 +192,7 @@ export class Sound {
   narrate(text: string, who: string): void { this.say(text, who === 'lobo' ? 'lobos' : 'espana', who === 'morcon' ? 5 : who === 'locutor' ? 2 : 3); }
   /** Sonido de fondo de una página: el proyector del noticiario. */
   ambient: FxId | null = null;
-  hushVoices(): void { this.speaking = 0; try { speechSynthesis?.cancel(); } catch { /* sin voz */ } }
+  hushVoices(): void { this.speaking = 0; phoneVoice()?.calla(); try { speechSynthesis?.cancel(); } catch { /* sin voz */ } }
 
   // ── Combate ────────────────────────────────────────────────────────────────
   event(e: GameEvent, v: BattleView): void {

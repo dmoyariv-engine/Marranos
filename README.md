@@ -52,3 +52,14 @@ npx tsx scripts/campaign.ts 1/1 5 1        # la IA juega la campaña: parte, par
 ```
 
 El origen de cada decisión está en [docs/INVESTIGACION.md](docs/INVESTIGACION.md) y [docs/PLAN.md](docs/PLAN.md).
+
+## App de Android
+
+La carpeta `android/` envuelve el juego con [Capacitor](https://capacitorjs.com). Hace falta el SDK de Android (plataforma 36) y Java 21.
+
+```bash
+npm run android                          # compila el juego y lo copia a la app
+cd android && ./gradlew assembleRelease  # deja un APK sin firmar en app/build/outputs/apk/release
+```
+
+El APK se firma aparte con `apksigner`; la clave no está en el repositorio. Las voces salen del sintetizador del móvil (`Voice.java`), porque el navegador interno de Android no las trae. El identificador `com.trufalia.prueba` es provisional: hay que elegir el definitivo antes de subirla a una tienda, porque después no se puede cambiar.

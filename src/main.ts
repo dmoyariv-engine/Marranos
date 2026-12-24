@@ -16,5 +16,7 @@ if (!probe()) stop('Hace falta una tarjeta gráfica', 'Este navegador no tiene W
 else {
   const app = new App(document.querySelector('#lienzo')!, document.querySelector('#ui')!);
   (window as unknown as { app: App }).app = app;
+  // Lo llama la app de Android al pulsar «atrás». Devuelve false en la portada: ahí toca salir.
+  (window as unknown as { marranosAtras: () => boolean }).marranosAtras = () => { if (document.querySelector('.portada') && !document.querySelector('.velo')) return false; app.input.goBack(); return true; };
   app.boot().catch((e: unknown) => { console.error(e); stop('No arranca', `Algo ha fallado al montar el decorado: ${String((e as Error)?.message ?? e)}. Recarga la página para intentarlo otra vez.`); });
 }

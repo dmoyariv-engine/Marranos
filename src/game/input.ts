@@ -72,6 +72,9 @@ export class Input {
   }
   get inMenu(): boolean { return this.menus.length > 0; }
 
+  /** Botón «atrás» del móvil: cierra el menú de encima o pausa. No toca el tipo de mando, que se sigue jugando con el dedo. */
+  goBack(): void { const m = this.menus[this.menus.length - 1]; if (m) m.back(); else if (this.active) this.onAction('pausa'); }
+
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
   private use(d: Device): void { if (d !== this.device) { this.device = d; this.onDevice(d); } }
 
