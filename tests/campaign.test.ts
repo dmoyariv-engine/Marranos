@@ -5,6 +5,7 @@ import { castFor, fill, MISSIONS, missionSetup, REGIONS, sampleSquad } from '../
 import { PLAYABLE_NATIONS } from '../src/data/nations';
 import { Chronicle } from '../src/game/chronicle';
 import { Battle } from '../src/sim/battle';
+import { MAP_H, MAP_W } from '../src/ui/trufalia';
 
 const start = (m: (typeof MISSIONS)[number], difficulty = 1): Battle => {
   const { map, teams, opt } = missionSetup(m, castFor('espana', m.region, difficulty), sampleSquad(m.region, m.deploy), 7, 'ia');
@@ -16,7 +17,9 @@ describe('campaña', () => {
     expect(MISSIONS).toHaveLength(27);
     expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(27);
     for (const r of REGIONS) expect(MISSIONS.filter((m) => m.region === r.id).length).toBe(r.id === 6 ? 2 : 5);
-    MISSIONS.forEach((m, i) => { if (i) expect(m.region).toBeGreaterThanOrEqual(MISSIONS[i - 1]!.region); expect(m.at[0]).toBeGreaterThan(60); expect(m.at[0]).toBeLessThan(980); expect(m.at[1]).toBeGreaterThan(40); expect(m.at[1]).toBeLessThan(540); });
+    MISSIONS.forEach((m, i) => { if (i) expect(m.region).toBeGreaterThanOrEqual(MISSIONS[i - 1]!.region); expect(m.at[0]).toBeGreaterThan(40); expect(m.at[0]).toBeLessThan(MAP_W - 40); expect(m.at[1]).toBeGreaterThan(40); expect(m.at[1]).toBeLessThan(MAP_H - 40); });
+    // Los números no se pisan: hacen falta 36 píxeles con el mapa a unos 780 de ancho.
+    for (const a of MISSIONS) for (const b of MISSIONS) if (a !== b) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]), `${a.id} y ${b.id}`).toBeGreaterThan(50);
   });
 
   it('siete rivales distintos para cada ejército y los lobos al final', () => {
