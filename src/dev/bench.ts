@@ -18,6 +18,7 @@ import { makeRig } from '../render/pig/rig';
 import { propModel, variants } from '../render/propModels';
 import { PropsView } from '../render/propsView';
 import { Stage } from '../render/stage';
+import { Studio } from '../render/studio';
 import { Session } from '../game/session';
 import { Rng } from '../core/rng';
 import { VehicleView, vehicleParts } from '../render/vehicleView';
@@ -108,6 +109,20 @@ if (q.has('batalla')) {
     return `${ses.b.time.toFixed(1)} ${hit}`;
   };
   if (q.has('vivo')) { let last = performance.now(); const loop = (now: number): void => { ses.frame((now - last) / 1000); last = now; requestAnimationFrame(loop); }; requestAnimationFrame(loop); setTimeout(done, 500); } else { void W.__until(until).then(() => { done(); console.log('info', JSON.stringify(stage.renderer.info.render)); }); }
+} else if (q.has('iconos')) {
+  // Iconos y retratos tal como salen en la interfaz: ?iconos=1
+  const st = new Studio(stage.renderer), box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;background:#e9b9a4;display:flex;flex-wrap:wrap;gap:6px;padding:8px;align-content:flex-start;overflow:auto;font:11px sans-serif';
+  const put = (src: string, t: string, w = 84): void => { const d = document.createElement('div'); d.style.width = `${w}px`; const i = new Image(w, w); i.src = src; d.append(i, t); box.append(d); };
+  const t0 = performance.now();
+  if (q.get('iconos') !== 'cerdos') for (const id of WEAPON_IDS) put(st.weapon(id), id);
+  const t1 = performance.now();
+  if (q.get('iconos') !== 'armas') {
+    (['espana', 'britania', 'francia', 'alemania', 'usa', 'rusia', 'italia', 'mexico', 'lobos'] as NationId[]).forEach((n, i) => put(st.pig(n, 'recluta', i), n, 130));
+    (['artillero', 'zapador', 'espia', 'medico', 'paracaidista', 'heroe'] as ClassId[]).forEach((c, i) => put(st.pig('espana', c, i, { full: true }), c, 130));
+  }
+  console.log(`iconos ${(t1 - t0) | 0} ms, retratos ${(performance.now() - t1) | 0} ms`);
+  document.body.append(box); setTimeout(done, 400);
 } else if (q.has('vehiculos')) {
   const kinds: VehicleKind[] = ['tanque', 'anfibio', 'artilleria', 'nido'];
   sheet(kinds.map((kind) => ({ name: `${kind} · ${(['hull', 'turret', 'gun'] as const).reduce((n, k) => n + vehicleParts(kind)[k].index!.count / 3, 0)}`, make: () => {
