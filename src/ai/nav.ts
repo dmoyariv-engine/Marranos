@@ -15,6 +15,8 @@ export class Nav {
   readonly h: Float32Array;
   /** Coste por metro; Infinity es intransitable. */
   readonly w: Float32Array;
+  /** Casillas con el agua por encima de los tobillos: de paso, bien; para quedarse, no. */
+  readonly wet: Uint8Array;
   private key = '';
   private readonly heap: number[] = [];
 
@@ -22,6 +24,7 @@ export class Nav {
     this.n = Math.floor(b.terrain.size);
     this.h = new Float32Array(this.n * this.n);
     this.w = new Float32Array(this.n * this.n);
+    this.wet = new Uint8Array(this.n * this.n);
   }
 
   cx(k: number): number { return (k % this.n) + 0.5 - this.b.terrain.half; }
@@ -43,21 +46,20 @@ export class Nav {
       for (let i = 0; i < this.n; i++) {
         const k = j * this.n + i, x = i + 0.5 - half, z = j + 0.5 - half;
         const g = t.heightAt(x, z);
-        const deep = t.water - g;
+        const deep = t.water - g, open = solids.free(x, g, z, 0.38, PIG_H, 0.45), wet = deep > -0.7;
         let y = g, cost = 1;
-        if (!solids.free(x, g, z, 0.38, PIG_H, 0.45) || deep > 0.9) {
-          // Quizá haya un puente o algo pisable encima.
-          const top = solids.supportAt(x, z, Math.max(g, t.water) + 1.6, 0.4, 0);
-          if (top > Math.max(g, t.water - 0.2) && solids.free(x, top, z, 0.38, PIG_H, 0.3)) y = top;
-          else if (deep > 0.9 && solids.free(x, t.water - 0.7, z, 0.38, PIG_H, 0.2)) { y = t.water - 0.7; cost = b.map.waterKind === 'lava' ? 60 : 9; } else cost = Infinity;
-        } else {
+        // En la orilla y sobre el agua manda el puente, aunque se pueda pasar por debajo.
+        const top = !open || wet ? solids.supportAt(x, z, Math.max(g, t.water) + (wet ? 7 : 1.6), 0.4, 0) : -Infinity;
+        if (top > Math.max(g, t.water - 0.2) + (open ? 0.4 : 0) && solids.free(x, top, z, 0.38, PIG_H, 0.3)) y = top;
+        else if (open && deep <= 0.9) {
           cost = 1 / SURF_SPEED[t.surfAt(x, z)]!;
           if (t.surfAt(x, z) === Surf.Hielo) cost = 1.3;
           if (deep > 0.4) cost += 0.8;
-        }
+        } else if (deep > 0.9 && solids.free(x, t.water - 0.7, z, 0.38, PIG_H, 0.2)) { y = t.water - 0.7; cost = b.map.waterKind === 'lava' ? 60 : 9; } else cost = Infinity;
         if (i < 1 || j < 1 || i >= this.n - 1 || j >= this.n - 1) cost += 6;
         this.h[k] = y;
         this.w[k] = cost;
+        this.wet[k] = y < t.water + 0.05 ? 1 : 0;
       }
     }
     // Bordes al vacío, minas conocidas, barriles y otros marranos.
@@ -75,7 +77,7 @@ export class Nav {
   }
 
   /** Dijkstra desde un punto con un tope de coste en segundos. */
-  flood(x: number, z: number, max: number, speed = 1): Reach {
+  flood(x: number, z: number, max: number, speed = 1, again = true): Reach {
     const { n, h, w, heap } = this;
     const cost = new Float32Array(n * n).fill(Infinity);
     const from = new Int32Array(n * n).fill(-1);
@@ -84,10 +86,12 @@ export class Nav {
     heap.length = 0;
     heap.push(start);
     const per = 1 / (SPEED * speed);
+    let seen = 0;
     while (heap.length) {
       const k = this.pop(cost);
       const c = cost[k]!;
       if (c > max) continue;
+      seen++;
       const i = k % n, j = (k / n) | 0;
       for (let dj = -1; dj <= 1; dj++) {
         for (let di = -1; di <= 1; di++) {
@@ -109,6 +113,18 @@ export class Nav {
           if (nc < cost[q]! && nc <= max) { cost[q] = nc; from[q] = k; this.push(cost, q); }
         }
       }
+    }
+    if (seen < 6 && again && max > 1) {
+      // Encaramado o encajado: se parte de la casilla transitable más cercana y se llega a ella a saltos.
+      let bk = -1, bd = Infinity;
+      const i = start % n, j = (start / n) | 0;
+      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+        const a = i + di, e = j + dj, q = e * n + a;
+        if (a < 0 || e < 0 || a >= n || e >= n || w[q]! > 4 || cost[q]! < Infinity) continue;
+        const d = Math.hypot(di, dj) + Math.max(0, h[q]! - h[start]!) * 2.5;
+        if (d < bd) { bd = d; bk = q; }
+      }
+      if (bk >= 0) { const r = this.flood(this.cx(bk), this.cz(bk), max, speed, false); return seen < r.cost.reduce((m, c) => m + (c < Infinity ? 1 : 0), 0) ? r : { cost, from, start }; }
     }
     return { cost, from, start };
   }

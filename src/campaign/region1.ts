@@ -21,7 +21,7 @@ const era = () => new MapBuilder({ id: 'c01', name: 'Era del Tío Cebo', size: 7
 
 // ── 2 · El puente de la Morcilla ─────────────────────────────────────────────
 
-const rio = () => new MapBuilder({ id: 'c02', name: 'Río Morcilla', size: 80, biome: 'dehesa', sky: 'mediodia', wind: 1.4 })
+const rio = () => new MapBuilder({ id: 'c02', name: 'Río Morcilla', size: 80, biome: 'dehesa', sky: 'manana', wind: 1.4 })
   .base(3).hills(2, 28).hill(27, -22, 15, 4.5).hill(-26, -24, 14, 3).hill(24, 26, 12, 2.4)
   .river([[6, -60], [2, -28], [-3, -10], [0, 2], [5, 16], [-2, 34], [-6, 60]], 4.4, 2.6)
   .flat(-24, 8, 8, 3.2).flat(22, -2, 8, 3.4).flat(13, 20, 5, 3)
@@ -37,7 +37,7 @@ const rio = () => new MapBuilder({ id: 'c02', name: 'Río Morcilla', size: 80, b
 
 // ── 3 · La siesta del guarda ─────────────────────────────────────────────────
 
-const cortijo = () => new MapBuilder({ id: 'c03', name: 'Cortijo de Duermevela', size: 96, biome: 'dehesa', sky: 'tarde', wind: 0.8 })
+const cortijo = () => new MapBuilder({ id: 'c03', name: 'Cortijo de Duermevela', size: 96, biome: 'dehesa', sky: 'mediodia', wind: 0.8 })
   .base(3).hills(2.2, 32).hill(-30, -26, 18, 4).hill(34, 10, 14, 3.5)
   .flatBox(4, -26, 16, 12, 0, 4.2, 6).flat(-4, 37, 8, 3).flat(-26, 12, 5)
   .road([[-6, 48], [-4, 36], [6, 22], [-2, 8], [4, -8], [4, -18]], 1.8)
@@ -112,13 +112,13 @@ export const REGION1: MissionDef[] = [
   },
   {
     id: 'siesta', region: 1, title: 'La siesta del guarda', place: 'el cortijo de Duermevela', deploy: 5, turnTime: 40, at: [146, 334],
-    hook: 'Dos marranos, un granero y cinco guardas durmiendo.',
-    brief: ['Son las cuatro de la tarde y el enemigo duerme. No hay mejor momento para invadir a alguien.', 'Meted a dos marranos en el granero. Los guardas se despiertan con un tiro o una explosión, y el campo está minado. La bayoneta, en cambio, es muy discreta.'],
+    hook: 'Un granero, un campo de minas y cinco guardas durmiendo.',
+    brief: ['Son las cuatro de la tarde y el enemigo duerme. No hay mejor momento para invadir a alguien.', 'Meted a tres marranos en el granero. Los guardas se despiertan con un tiro o una explosión, y el campo está minado. La bayoneta, en cambio, es muy discreta.'],
     map: cortijo, crates: 0,
     foes: (c) => [army(c.foe, 1, c, facing(-4, 30, [
-      foe('recluta', -3, 2.4, { sleep: 99 }), foe('recluta', 14.4, 4.2, { sleep: 99 }), foe('recluta', -8, -13.6, { sleep: 99 }), foe('zapador', 9.4, -14, { sleep: 99 }), foe('recluta', 0, -20, { sleep: 99 }),
+      foe('recluta', -3, 2.4, { sleep: 99, hp: 40 }), foe('recluta', 14.4, 4.2, { sleep: 99, hp: 40 }), foe('recluta', -8, -13.6, { sleep: 99, hp: 40 }), foe('recluta', 9.4, -14, { sleep: 99, hp: 40 }), foe('recluta', 0, -20, { sleep: 99, hp: 40 }),
     ]))],
-    goals: [{ id: 'granero', kind: 'llegar', zone: 'granero', n: 2, text: 'Mete a 2 marranos en el granero.' }],
+    goals: [{ id: 'granero', kind: 'llegar', zone: 'granero', n: 3, text: 'Mete a 3 marranos en el granero.' }],
     triggers: () => [
       { when: { on: 'si', fn: noisy }, run: [say('cochinillo', '¡Los habéis despertado! Y se han levantado de un humor horrible.'), { do: 'fn', fn: wake }] },
       { when: { on: 'ronda', n: 3 }, run: [say('cochinillo', 'Uno ha roncado raro. Daos prisa, que a las cinco tocan las campanas.')] },
@@ -133,7 +133,7 @@ export const REGION1: MissionDef[] = [
     hook: 'Rescata a Fermín Cazuela antes de que nadie más cocine.',
     brief: ['El enemigo ha capturado a Fermín Cazuela, nuestro cocinero. La tropa lleva tres días comiendo lo que guisa el sargento.', 'Está en una jaula en mitad del olivar. Con que uno se acerque, lo suelta. Traedlo vivo: nadie más sabe hacer las migas.'],
     map: olivar, crates: 0.15,
-    friends: () => [{ cls: 'sanitario', name: 'Fermín Cazuela', x: 0, z: -5, yaw: Math.PI, captive: true, tag: 'cocinero', trait: 'tragon', inv: { bocata: 2, queso: 2, fabada: 1 } }],
+    friends: () => [{ cls: 'sanitario', name: 'Fermín Cazuela', x: 0, z: -5, yaw: Math.PI, captive: true, tag: 'cocinero', trait: 'duro', hp: 110, inv: { bocata: 2, queso: 2, fabada: 1 } }],
     foes: (c) => [army(c.foe, 1, c, [foe('recluta', -3.6, 0.4, { ai: 'guardia' }), foe('recluta', 6.6, -5, { ai: 'guardia' }), foe('artillero', 0.4, -12.6, { ai: 'guardia' }), foe('recluta', 24, -17, { ai: 'normal' })])],
     goals: [
       { id: 'cocinero', kind: 'rescatar', tag: 'cocinero', text: 'Suelta al cocinero.' },
@@ -142,7 +142,7 @@ export const REGION1: MissionDef[] = [
     ],
     triggers: () => [{
       when: { on: 'objetivo', id: 'cocinero' },
-      run: [say('cochinillo', '¡Lo tenemos! ¿Y ese avión? No es nuestro. El nuestro se cae más.'), { do: 'refuerzos', team: 1, pigs: drop([['paracaidista', -10, 12], ['paracaidista', 12, 10], ['recluta', 4, -20]]) }, { do: 'objetivo', id: 'limpia' }, look(0, 12)],
+      run: [say('cochinillo', '¡Lo tenemos! ¿Y ese avión? No es nuestro. El nuestro se cae más.'), { do: 'refuerzos', team: 1, pigs: drop([['paracaidista', -10, 12], ['recluta', 12, 10]]) }, { do: 'objetivo', id: 'limpia' }, look(0, 12)],
     }],
     challenge: { text: 'Suelta al cocinero antes de la ronda 5.', ok: (l) => (l.freed[0] ?? 99) < 5 },
     talk: [['cochinillo', 'Está en lo alto, dentro de la jaula. No la voléis con él dentro, que os conozco.']],

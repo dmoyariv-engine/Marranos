@@ -41,9 +41,12 @@ void main() {
     float cell = texture2D(tNoise, q).b, cell2 = texture2D(tNoise, q * 2.3 + 0.3).b;
     float hot = 1.0 - smoothstep(0.03, 0.34, cell * 0.75 + cell2 * 0.3);
     hot = max(hot, smoothstep(0.7, 0.0, depth) * 0.85);
-    float pulse = 0.85 + 0.15 * sin(uTime * 1.3 + n * 8.0);
-    col = mix(uDeep * 0.22, uShallow * 2.4 * pulse, hot);
-    col = mix(col, uFoam * 3.2, smoothstep(0.75, 1.0, hot));
+    // De lejos las grietas se funden en un brillo parejo: si no, centellean.
+    float far = smoothstep(45.0, 170.0, dist);
+    hot = mix(hot, 0.13 + 0.12 * cell2, far * 0.85);
+    float pulse = 0.85 + 0.15 * sin(uTime * 1.3 + n * 8.0), glow = mix(2.4, 1.5, uSea);
+    col = mix(uDeep * mix(0.22, 0.3, far), uShallow * glow * pulse, hot);
+    col = mix(col, uFoam * glow * 1.3, smoothstep(0.75, 1.0, hot));
     a = 1.0;
   } else {
     float k = 1.0 - exp(-max(depth, 0.0) * (uKind > 1.5 ? 1.5 : 0.62));

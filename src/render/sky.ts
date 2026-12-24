@@ -26,8 +26,8 @@ export const SKIES: Record<string, SkyDef> = {
     fog: '#c3e0ee', fogD: 0.0032, amb: '#c3def5', ambGround: '#b49a6c', ambI: 1.1, exposure: 1.02, sat: 1.02, contrast: 1.05, shade: '#20456a', tint: '#fffaf0',
   },
   tarde: {
-    elev: 15, azim: 62, sun: '#ffb066', sunI: 3.7, zenith: '#3d5fa8', horizon: '#ffc58a', below: '#c98f86', cloud: '#ffd9b0', clouds: 0.6, stars: 0.05,
-    fog: '#efb488', fogD: 0.0044, amb: '#b7b6dc', ambGround: '#a06b4c', ambI: 0.95, exposure: 1.02, sat: 1.04, contrast: 1.06, shade: '#37305f', tint: '#ffe2ba',
+    elev: 17, azim: 62, sun: '#ffc080', sunI: 3.6, zenith: '#3d6bb5', horizon: '#ffd3a2', below: '#c9a08f', cloud: '#ffe3c4', clouds: 0.6, stars: 0.05,
+    fog: '#e6c3a2', fogD: 0.0034, amb: '#bcc2e6', ambGround: '#a57c58', ambI: 1.12, exposure: 1.05, sat: 1.0, contrast: 1.05, shade: '#3a3a6a', tint: '#ffeed6',
   },
   noche: {
     elev: 42, azim: -50, sun: '#a9c4ff', sunI: 1.7, zenith: '#0a1536', horizon: '#2c4a7c', below: '#182a4c', cloud: '#7f97c8', clouds: 0.35, stars: 1, moon: true,
@@ -46,8 +46,8 @@ export const SKIES: Record<string, SkyDef> = {
     fog: '#e6c08a', fogD: 0.0108, amb: '#eed3a5', ambGround: '#a97a4a', ambI: 1.15, exposure: 0.95, sat: 0.98, contrast: 1.04, shade: '#5a3f34', tint: '#fff0d2',
   },
   infierno: {
-    elev: 26, azim: -70, sun: '#ff9a5c', sunI: 3.4, zenith: '#2c1c26', horizon: '#b8472a', below: '#4c1a16', cloud: '#6d3a34', clouds: 0.95, stars: 0.1,
-    fog: '#7c3527', fogD: 0.0072, amb: '#b38a94', ambGround: '#a8482a', ambI: 1.5, exposure: 1.35, sat: 1.05, contrast: 1.08, shade: '#2c1836', tint: '#ffdcc0',
+    elev: 30, azim: -62, sun: '#ffc49a', sunI: 3.3, zenith: '#2d2a4a', horizon: '#c98570', below: '#5e3a40', cloud: '#7d5a66', clouds: 0.92, stars: 0.15,
+    fog: '#a87068', fogD: 0.0052, amb: '#b9aed6', ambGround: '#b06a48', ambI: 1.7, exposure: 1.22, sat: 0.98, contrast: 1.06, shade: '#2e2850', tint: '#fff0e2',
   },
 };
 

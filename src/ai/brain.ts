@@ -149,6 +149,12 @@ export class Brain {
     return { hit: hit.slice(0, 3), go: go.slice(0, 3) };
   }
 
+  /** ¿Está ya dentro de la zona a la que hay que llegar? */
+  private arrived(p: Pig): boolean {
+    const { b } = this;
+    return b.opt.mode === 'mision' && b.teams[p.team]!.side === 0 && b.director.marks().some((m) => m.kind === 'llegar' && dist2(m.x, m.z, p.pos.x, p.pos.z) <= m.r - 0.7);
+  }
+
   /** Decide el turno. Es un generador para repartir el trabajo entre fotogramas. */
   *think(p: Pig, lv: Level, freeOnly = false): Generator<void, Plan> {
     const { b, nav, rng } = this;
@@ -175,12 +181,16 @@ export class Brain {
 
     nav.refresh(p.team, p.id);
     yield;
+    // Si la misión es llegar a un sitio, lo primero es correr.
+    const there = this.arrived(p), rush = mine && !freeOnly && !there && b.opt.mode === 'mision' && b.director.marks().some((m) => m.kind === 'llegar');
+    // Ya en su sitio y con el enemigo dormido, mejor no hacer ruido.
+    if (there && foes.every((f) => f.sleep > 0)) return none;
     const nearest = foes.length ? dist2(foes[0]!.pos.x, foes[0]!.pos.z, p.pos.x, p.pos.z) : 99;
     let walk = lv.walk;
-    if (p.ai === 'quieto') walk = 0.35;
+    if (p.ai === 'quieto' || there) walk = 0.35;
     else if (p.ai === 'guardia') walk = nearest < 26 ? lv.walk * 0.7 : 1.2;
     else if (p.ai === 'asalto') walk = lv.walk * 1.35;
-    walk = Math.min(walk, Math.max(0.4, b.clock - 7));
+    walk = rush ? Math.max(0.4, b.clock - 5.5) : Math.min(walk, Math.max(0.4, b.clock - 7));
     const speed = CLASSES[p.cls].speed ?? 1;
     const reach = nav.flood(p.pos.x, p.pos.z, walk, speed);
     yield;
@@ -189,8 +199,8 @@ export class Brain {
     const idle = p.ai === 'quieto' || p.ai === 'guardia', pull = go.length && !idle ? (mine ? 3.2 : 1.1) : 0, back = pull ? go.map((g) => nav.flood(g.x, g.z, 60, speed)) : [];
     const lead = (k: number): number => { let v = 0; for (const f of back) if (f.cost[reach.start]! < Infinity) v = Math.max(v, f.cost[reach.start]! - Math.min(f.cost[k]!, 60)); return v * pull; };
     if (back.length) yield;
-    const cells = this.candidates(p, reach, foes, focus, lv);
-    if (pull) for (const f of back) { let bk = -1, bc = Infinity; for (let k = 0; k < f.cost.length; k++) if (reach.cost[k]! < walk && f.cost[k]! < bc) { bc = f.cost[k]!; bk = k; } if (bk >= 0 && !cells.includes(bk)) cells.push(bk); }
+    const cells = rush ? [] : this.candidates(p, reach, foes, focus, lv);
+    if (pull && !rush) for (const f of back) { let bk = -1, bc = Infinity; for (let k = 0; k < f.cost.length; k++) if (reach.cost[k]! < walk && f.cost[k]! < bc) { bc = f.cost[k]!; bk = k; } if (bk >= 0 && !cells.includes(bk)) cells.push(bk); }
     const arms = b.weapons(p).filter((w) => b.usable(p, w) && (weapon(w).ai ?? 0) > 0 && (!freeOnly || weapon(w).free));
     let best: { o: Option; cell: number } | null = null;
     for (const cell of cells) {
@@ -206,6 +216,17 @@ export class Brain {
         yield;
       }
     }
+    // Un tanque o un cañón libre a mano vale más que un tiro regular.
+    if (!freeOnly && !rush && foes.length && p.ai !== 'quieto') {
+      for (const v of b.vehicles) {
+        if (v.dead || v.driver >= 0 || v.hp < v.maxHp * 0.3) continue;
+        const def = VEHICLES[v.kind], fixed = def.speed === 0;
+        if (fixed && !foes.some((f) => { const d = dist2(f.pos.x, f.pos.z, v.pos.x, v.pos.z); return v.kind === 'artilleria' ? d > 14 : d < 40 && clearShot(b, p, v3(v.pos.x, v.pos.y + def.muzzle.y + 0.3, v.pos.z), f.pos.x, f.pos.y + 0.8, f.pos.z, -2 - v.id); })) continue;
+        const to = this.beside(reach, v); if (to < 0 || reach.cost[to]! > walk) continue;
+        const score = (fixed ? (v.kind === 'nido' ? 27 : 36) : 42) * (0.5 + (0.5 * v.hp) / v.maxHp) - reach.cost[to]! * 0.7 + lead(to) + rng.range(0, lv.noise + 6);
+        if (!best || score > best.o.score) return { ...none, kind: 'vehiculo', path: nav.path(reach, to), score };
+      }
+    }
     if (best && best.o.score > 5) {
       return { kind: weapon(best.o.weapon).cat === 'apoyo' ? 'cura' : 'ataque', path: nav.path(reach, best.cell), ...best.o };
     }
@@ -213,48 +234,52 @@ export class Brain {
 
     // Nada a tiro: subirse a un vehículo cercano o acercarse.
     for (const v of b.vehicles) {
-      if (v.dead || v.driver >= 0 || p.ai === 'quieto') continue;
-      const c = nav.cell(v.pos.x, v.pos.z);
-      let to = -1, tc = Infinity;
-      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
-        const k = c + dj * nav.n + di;
-        if (k >= 0 && k < reach.cost.length && reach.cost[k]! < tc) { tc = reach.cost[k]!; to = k; }
-      }
-      if (to >= 0 && tc < walk && dist2(nav.cx(to), nav.cz(to), v.pos.x, v.pos.z) < 3) {
-        return { ...none, kind: 'vehiculo', path: nav.path(reach, to), score: 3 };
-      }
+      if (v.dead || v.driver >= 0 || p.ai === 'quieto' || rush) continue;
+      const to = this.beside(reach, v);
+      if (to >= 0 && reach.cost[to]! < walk) return { ...none, kind: 'vehiculo', path: nav.path(reach, to), score: 3 };
     }
     if (p.ai === 'quieto' || (p.ai === 'guardia' && nearest > 26)) return none;
     const far = nav.flood(p.pos.x, p.pos.z, 90, speed);
     yield;
     let goal = -1, gc = Infinity;
-    for (const f of foes) {
+    if (!rush) for (const f of foes) {
       const c = nav.cell(f.pos.x, f.pos.z);
       for (const k of [c, c + 1, c - 1, c + nav.n, c - nav.n]) if (far.cost[k]! < gc) { gc = far.cost[k]!; goal = k; }
     }
     // Una caja de camino también vale.
-    for (const q of b.crates) {
+    if (!rush) for (const q of b.crates) {
       if (q.dead || q.kind === 'objetivo' || q.kind === 'trampa') continue;
       const c = nav.cell(q.pos.x, q.pos.z);
       const cost = (far.cost[c] ?? Infinity) * 1.25 + (p.hp < p.maxHp * 0.5 && q.kind === 'comida' ? -6 : 0);
       if (far.cost[c]! < Infinity && cost < gc) { gc = cost; goal = c; }
     }
     for (const q of go) {
-      const c = nav.cell(q.x, q.z), R = Math.ceil(q.r);
-      for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const k = c + dj * nav.n + di; if (k >= 0 && k < far.cost.length && far.cost[k]! * (mine ? 0.4 : 0.8) < gc) { gc = far.cost[k]! * (mine ? 0.4 : 0.8); goal = k; } }
+      const c = nav.cell(q.x, q.z), R = Math.ceil(q.r), near = Math.max(1, q.r - 1.1);
+      for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const k = c + dj * nav.n + di; if (k >= 0 && k < far.cost.length && Math.hypot(di, dj) <= near && far.cost[k]! * (mine ? 0.4 : 0.8) < gc) { gc = far.cost[k]! * (mine ? 0.4 : 0.8); goal = k; } }
     }
     if (goal < 0) return none;
     let k = goal;
-    while (k !== -1 && far.cost[k]! > walk) k = far.from[k]!;
+    while (k !== -1 && (far.cost[k]! > walk || nav.wet[k])) k = far.from[k]!;
     if (k < 0 || k === far.start) return none;
     return { ...none, kind: 'avanza', path: nav.path(far, k), score: 2 };
+  }
+
+  /** Casilla desde la que se sube a un vehículo, o -1. */
+  private beside(r: Reach, v: Vehicle): number {
+    const { nav } = this, c = nav.cell(v.pos.x, v.pos.z);
+    let to = -1, tc = Infinity;
+    for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+      const k = c + dj * nav.n + di;
+      if (k >= 0 && k < r.cost.length && r.cost[k]! < tc && dist2(nav.cx(k), nav.cz(k), v.pos.x, v.pos.z) < 3) { tc = r.cost[k]!; to = k; }
+    }
+    return to;
   }
 
   private candidates(p: Pig, r: Reach, foes: Pig[], f: { x: number; z: number }, lv: Level): number[] {
     const { nav, b, rng } = this;
     const out = [r.start];
     const ok: number[] = [];
-    for (let k = 0; k < r.cost.length; k++) if (r.cost[k]! < Infinity && k !== r.start && nav.w[k]! < 5) ok.push(k);
+    for (let k = 0; k < r.cost.length; k++) if (r.cost[k]! < Infinity && k !== r.start && nav.w[k]! < 5 && !nav.wet[k]) ok.push(k);
     if (!ok.length) return out;
     // Casillas pegadas a cada enemigo: para el cuerpo a cuerpo y las cargas.
     for (const f of foes.slice(0, 3)) {
@@ -494,7 +519,7 @@ export class Brain {
   }
 
   /** Tiro parabólico hasta un punto: fórmula en vacío y corrección con trayectorias reales. */
-  lob(p: Pig, at: Vec3, id: WeaponId, def: ProjectileDef, u: WeaponUse, to: Vec3, pitch: number, from?: Vec3): { yaw: number; pitch: number; power: number; x: number; y: number; z: number; err: number } | null {
+  lob(p: Pig, at: Vec3, id: WeaponId, def: ProjectileDef, u: WeaponUse, to: Vec3, pitch: number, from?: (yaw: number, pitch: number) => Vec3): { yaw: number; pitch: number; power: number; x: number; y: number; z: number; err: number } | null {
     const { b } = this;
     const top = shotSpeed(p, def, u, 1);
     const g = G * (def.grav ?? 1);
@@ -507,7 +532,7 @@ export class Brain {
     if (bouncy) { const d = Math.hypot(ax - at.x, az - at.z) || 1; ax -= ((ax - at.x) / d) * d * 0.12; az -= ((az - at.z) / d) * d * 0.12; }
     for (let i = 0; i < 4; i++) {
       const yaw = dirToYaw(ax - at.x, az - at.z);
-      const o = from ?? muzzleOf(b, p, yaw, pitch);
+      const o = from ? from(yaw, pitch) : muzzleOf(b, p, yaw, pitch);
       const d = Math.hypot(ax - o.x, az - o.z);
       const v = speedFor(d, ty - o.y, pitch, g);
       if (!(v <= top * 1.02)) break;
@@ -551,32 +576,32 @@ export class Brain {
     const { b } = this;
     const u: WeaponUse = weapon(id).use;
     if (!b.usable(p, id)) return null;
-    const d = VEHICLES[v.kind];
+    const d = VEHICLES[v.kind], mouth = (yaw: number, pt: number): Vec3 => { const k = d.muzzle.fwd * Math.cos(pt); return { x: v.pos.x - Math.sin(yaw) * k, y: v.pos.y + d.muzzle.y + d.muzzle.fwd * Math.sin(pt), z: v.pos.z - Math.cos(yaw) * k }; };
     let best: Option | null = null;
     for (const h of hits) {
-      const yaw = dirToYaw(h.x - v.pos.x, h.z - v.pos.z), o = { x: v.pos.x - Math.sin(yaw) * d.muzzle.fwd, y: v.pos.y + d.muzzle.y, z: v.pos.z - Math.cos(yaw) * d.muzzle.fwd }, far = dist2(h.x, h.z, v.pos.x, v.pos.z);
+      const yaw = dirToYaw(h.x - v.pos.x, h.z - v.pos.z), o = mouth(yaw, 0), far = dist2(h.x, h.z, v.pos.x, v.pos.z);
       if (u.kind === 'launch' && u.proj.boom) for (const pt of [0.12, 0.4, 0.72]) {
         if (pt < d.gun[0] || pt > d.gun[1]) continue;
-        const s = this.lob(p, v.pos, id, u.proj, u, h, pt, o); if (!s) continue;
+        const s = this.lob(p, v.pos, id, u.proj, u, h, pt, mouth); if (!s) continue;
         const def = u.proj.boom, dmg = def.dmg * falloff(h.dist(s.x, s.y, s.z), def.r) * (def.vsBuild ?? 1), score = Math.min(dmg, h.hp) * 0.6 + (dmg >= h.hp ? 25 : 0) + blastValue(b, p, null, s.x, s.y, s.z, def, false);
-        if (score > 5 && (!best || score > best.score)) best = { score, weapon: id, target: -1, yaw, pitch: pt, power: s.power, strike: null, spot: { x: h.x, y: h.y, z: h.z } };
+        if (score > 5 && (!best || score > best.score)) best = { score, weapon: id, target: -1, yaw: s.yaw, pitch: pt, power: s.power, strike: null, spot: { x: h.x, y: h.y, z: h.z } };
       } else if (u.kind === 'gun' && far < u.range * 0.9) {
         const pitch = Math.atan2(h.y - o.y, far), dmg = u.dmg * (u.rounds ?? 1) * (h.soft ? 1 : u.armor ?? 0.2);
         if (pitch > d.gun[0] && pitch < d.gun[1] && clearShot(b, p, o, h.x, h.y, h.z, h.owner) && dmg * 0.6 > (best?.score ?? 5)) best = { score: dmg * 0.6, weapon: id, target: -1, yaw, pitch, power: 1, strike: null, spot: { x: h.x, y: h.y, z: h.z } };
       }
     }
     for (const f of foes.slice(0, 5)) {
-      const yaw = dirToYaw(f.pos.x - v.pos.x, f.pos.z - v.pos.z);
-      const o = { x: v.pos.x - Math.sin(yaw) * d.muzzle.fwd, y: v.pos.y + d.muzzle.y, z: v.pos.z - Math.cos(yaw) * d.muzzle.fwd };
+      let yaw = dirToYaw(f.pos.x - v.pos.x, f.pos.z - v.pos.z);
+      const o = mouth(yaw, 0);
       const dist = dist2(f.pos.x, f.pos.z, v.pos.x, v.pos.z);
       let score = 0, pitch = 0, power = 1;
       if (u.kind === 'launch' && u.proj.boom) {
         for (const pt of [0.12, 0.4, 0.72]) {
           if (pt < d.gun[0] || pt > d.gun[1]) continue;
-          const s = this.lob(p, v.pos, id, u.proj, u, f.pos, pt, o);
+          const s = this.lob(p, v.pos, id, u.proj, u, f.pos, pt, mouth);
           if (!s) continue;
           const val = blastValue(b, p, null, s.x, s.y, s.z, wide(u.proj)) * (weapon(id).ai ?? 1);
-          if (val > score) { score = val; pitch = pt; power = s.power; }
+          if (val > score) { score = val; pitch = pt; power = s.power; yaw = s.yaw; }
         }
       } else if (u.kind === 'gun') {
         pitch = Math.atan2(f.pos.y + 0.7 - o.y, dist);
@@ -632,6 +657,7 @@ export class Brain {
 
   /** Mejor sitio para esconderse en los segundos que quedan. */
   shelter(p: Pig, seconds: number): { x: number; z: number; y: number }[] {
+    if (this.arrived(p)) return [];
     const { b, nav, rng } = this;
     nav.refresh(p.team, p.id);
     const r = nav.flood(p.pos.x, p.pos.z, seconds, CLASSES[p.cls].speed ?? 1);
@@ -640,7 +666,7 @@ export class Brain {
     let best = r.start, bs = -Infinity;
     for (let i = 0; i < 46; i++) {
       const k = i === 0 ? r.start : this.randomCell(r, p, seconds, rng);
-      if (k < 0 || r.cost[k] === Infinity || nav.w[k]! > 4) continue;
+      if (k < 0 || r.cost[k] === Infinity || nav.w[k]! > 4 || (i > 0 && nav.wet[k])) continue;
       const x = nav.cx(k), z = nav.cz(k), y = nav.h[k]!;
       let s = -r.cost[k]! * 0.4;
       const eye = v3(x, y + 0.9, z);

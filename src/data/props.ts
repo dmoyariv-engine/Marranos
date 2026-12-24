@@ -112,7 +112,8 @@ export const PROPS = {
     box(0.6, 0.7, 5.2, { x: -2.4 }), box(0.6, 0.7, 5.2, { x: 2.4 }), box(3, 0.7, 1.1, { y: 5.2 }),
   ], { anchor: true }),
   piramide: def('Pirámide', 0, 'piedra', 9, [
-    box(8, 8, 1.6), box(6.4, 6.4, 3.2), box(4.8, 4.8, 4.8), box(3.2, 3.2, 6.4), box(1.6, 1.6, 8),
+    // Escalones de un metro: se suben saltando.
+    ...Array.from({ length: 8 }, (_, i) => box(8 - i, 8 - i, i + 1)),
   ], { anchor: true }),
   esfinge: def('Esfinge de Gorrino', 0, 'piedra', 5.6, [box(4.4, 1.7, 2), box(1.3, 1.3, 4.9, { x: 3 })], { anchor: true }),
   obelisco: def('Obelisco', 120, 'piedra', 1, [box(0.55, 0.55, 5.4)]),

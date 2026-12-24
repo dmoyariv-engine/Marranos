@@ -13,10 +13,10 @@ const FALL_SAFE = 12.6;
 
 export function placeStructure(b: Battle, p: PropSpawn): Structure {
   const d = prop(p.prop);
-  const id = b.structures.length;
+  const id = b.structures.length, hp = (p.hp ?? d.hp) * (p.scale > 1.05 ? p.scale : 1);
   const s: Structure = {
     id, prop: p.prop, x: p.x, y: p.y ?? footing(b, p.x, p.z, d.r * p.scale * 0.55), z: p.z, yaw: p.yaw, scale: p.scale, seed: p.seed,
-    hp: d.hp * (p.scale > 1.05 ? p.scale : 1), maxHp: d.hp * (p.scale > 1.05 ? p.scale : 1), dead: false, solids: [], tag: p.tag ?? '', fire: -99,
+    hp, maxHp: hp, dead: false, solids: [], tag: p.tag ?? '', fire: -99,
   };
   const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
   for (const q of d.solids) {

@@ -1,4 +1,4 @@
-import type { ClassId } from '../data/classes';
+import { CLASSES, type ClassId } from '../data/classes';
 import type { NationId } from '../data/nations';
 import type { BattleSpec } from '../game/battleScreen';
 import { settings } from '../game/settings';
@@ -6,6 +6,10 @@ import type { BattleMap, BattleOptions, Difficulty, PigSetup, TeamSetup } from '
 import { fill, type Cast, type MissionDef, type RegionDef } from './kit';
 import { REGION1 } from './region1';
 import { REGION2 } from './region2';
+import { REGION3 } from './region3';
+import { REGION4 } from './region4';
+import { REGION5 } from './region5';
+import { REGION6 } from './region6';
 
 export type { Cast, MissionDef, RegionDef } from './kit';
 export { fill } from './kit';
@@ -18,7 +22,7 @@ export const REGIONS: readonly RegionDef[] = [
   { id: 5, roman: 'V', name: 'Puercoslovaquia', biome: 'nieve', music: 'nieve', desc: 'Veinte bajo cero. En la cocina.' },
   { id: 6, roman: 'VI', name: 'Isla de la Gran Trufa', biome: 'volcan', music: 'fuego', desc: 'Todos vienen a por la trufa. Alguien los estaba esperando.' },
 ];
-export const MISSIONS: readonly MissionDef[] = [...REGION1, ...REGION2];
+export const MISSIONS: readonly MissionDef[] = [...REGION1, ...REGION2, ...REGION3, ...REGION4, ...REGION5, ...REGION6];
 export const mission = (id: string): MissionDef => MISSIONS.find((m) => m.id === id)!;
 
 const ORDER: readonly NationId[] = ['britania', 'francia', 'alemania', 'usa', 'rusia', 'italia', 'mexico', 'espana'];
@@ -30,7 +34,7 @@ export const DIFFICULTIES = [
 
 /** Quién se enfrenta a quién en cada región. */
 export function castFor(mine: NationId, region: number, difficulty: number): Cast {
-  const e = ORDER.filter((n) => n !== mine), base = [0, 1, 1, 2, 2, 3][region - 1] ?? 1;
+  const e = ORDER.filter((n) => n !== mine), base = [0, 1, 1, 1, 2, 2][region - 1] ?? 1;
   return {
     mine, foe: region === 6 ? 'lobos' : e[region - 1]!, foe2: e[region === 4 ? 5 : (region + 4) % e.length]!, level: Math.max(0, Math.min(3, base + difficulty - 1)) as Difficulty, hp: [0.82, 1, 1.12][difficulty] ?? 1,
   };
@@ -39,13 +43,14 @@ export function castFor(mine: NationId, region: number, difficulty: number): Cas
 /** Junta el mapa, los bandos y las reglas de una misión. */
 export function missionSetup(m: MissionDef, c: Cast, squad: PigSetup[], seed: number, control: 'humano' | 'ia' = 'humano'): { map: BattleMap; teams: TeamSetup[]; opt: BattleOptions } {
   const teams: TeamSetup[] = [{ nation: c.mine, control, difficulty: control === 'ia' ? 2 : c.level, side: 0, pigs: [...squad, ...(m.friends?.(c) ?? [])] }, ...m.foes(c)];
-  for (const t of teams.slice(1)) for (const p of t.pigs) if (p.hp !== undefined) p.hp = Math.round(p.hp * c.hp);
+  const tough = (p: PigSetup): PigSetup => (c.hp === 1 ? p : { ...p, hp: Math.round((p.hp ?? CLASSES[p.cls].hp) * c.hp) });
+  for (const t of teams.slice(1)) t.pigs = t.pigs.map(tough);
   return {
     map: m.map(), teams,
     opt: {
       seed, mode: 'mision', turnTime: m.turnTime ?? 45, crateRate: m.crates ?? 0.15, bigHeads: settings.bigHeads, grace: m.grace ?? 1e9,
       objectives: m.goals.map((g) => ({ ...g, text: fill(g.text, c) })),
-      triggers: (m.triggers?.(c) ?? []).map((t) => ({ ...t, run: t.run.map((r) => (r.do === 'mensaje' ? { ...r, text: fill(r.text, c) } : r)) })),
+      triggers: (m.triggers?.(c) ?? []).map((t) => ({ ...t, run: t.run.map((r) => (r.do === 'mensaje' ? { ...r, text: fill(r.text, c) } : r.do === 'refuerzos' && r.team > 0 ? { ...r, pigs: r.pigs.map(tough) } : r)) })),
     },
   };
 }

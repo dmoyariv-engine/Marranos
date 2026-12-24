@@ -148,7 +148,8 @@ export class Battle {
     }
     const hp = s.hp ?? cls.hp;
     const spot = s.chute ? { x: s.x, z: s.z } : this.freeSpot(s.x, s.z, 6);
-    const ground = Math.max(this.terrain.heightAt(spot.x, spot.z), this.solids.supportAt(spot.x, spot.z, 60, 0));
+    // Se apoya en puentes y tejados bajos, pero no en lo que flota por encima.
+    const soil = this.terrain.heightAt(spot.x, spot.z), ground = Math.max(soil, this.solids.supportAt(spot.x, spot.z, Math.max(soil, this.terrain.water) + 5, 0));
     const first = (Object.keys(cls.kit) as WeaponId[]).find((w) => w !== 'pasar') ?? 'pasar';
     const pig: Pig = {
       id: this.pigs.length, team: team.id, name: s.name, cls: s.cls, trait,

@@ -3,7 +3,7 @@ import { Noise2 } from '../core/noise';
 import { Rng } from '../core/rng';
 import { BIOMES, type BiomeId } from '../data/biomes';
 import { prop, type PropId } from '../data/props';
-import type { WeaponId } from '../data/weapons';
+import type { Inventory, WeaponId } from '../data/weapons';
 import { Surf, Terrain, type Edge } from '../sim/terrain';
 import type {
   BattleMap, CrateKind, CrateSpawn, MineSpawn, PropSpawn, SpawnPoint, VehicleKind, VehicleSpawn, WaterKind, Weather, Zone,
@@ -303,11 +303,11 @@ export class MapBuilder {
 
   // ── Objetos ────────────────────────────────────────────────────────────────
 
-  put(id: PropId, x: number, z: number, yaw?: number, o: { scale?: number; tag?: string; y?: number } = {}): this {
+  put(id: PropId, x: number, z: number, yaw?: number, o: { scale?: number; tag?: string; y?: number; hp?: number } = {}): this {
     this.finish();
     this.props.push({
       prop: id, x, z, yaw: yaw ?? this.rng.range(0, TAU), scale: o.scale ?? 1, seed: this.rng.int(0, 9999),
-      ...(o.tag ? { tag: o.tag } : {}), ...(o.y !== undefined ? { y: o.y } : {}),
+      ...(o.tag ? { tag: o.tag } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(o.hp ? { hp: o.hp } : {}),
     });
     this.clear.push([x, z, prop(id).r * (o.scale ?? 1) + 0.8]);
     return this;
@@ -337,9 +337,22 @@ export class MapBuilder {
     return this;
   }
 
+  /** Lleva un extremo tierra adentro hasta dejar atrás el talud de la orilla. Si por ahí no hay tierra, lo deja donde está. */
+  private inland(x: number, z: number, ux: number, uz: number): [number, number] {
+    const { t } = this;
+    for (let i = 0; i <= 16; i++) {
+      const px = x + ux * i * 0.5, pz = z + uz * i * 0.5, h = t.heightAt(px, pz);
+      if (h > t.water + 0.9 && t.heightAt(px + ux * 0.8, pz + uz * 0.8) - h < 0.3) return [px, pz];
+    }
+    return [x, z];
+  }
+
   /** Puente de orilla a orilla, con rampas si hace falta. */
   bridge(ax: number, az: number, bx: number, bz: number, id: 'puente' | 'puente_piedra' | 'muelle' = 'puente', tag?: string): this {
     this.finish();
+    const u = dist2(ax, az, bx, bz) || 1;
+    [ax, az] = this.inland(ax, az, (ax - bx) / u, (az - bz) / u);
+    [bx, bz] = this.inland(bx, bz, (bx - ax) / u, (bz - az) / u);
     const l = dist2(ax, az, bx, bz);
     const w = 3.92;
     const n = Math.max(1, Math.ceil(l / w));
@@ -386,13 +399,14 @@ export class MapBuilder {
   }
 
   /** Vegetación y rocas del bioma por todo el mapa, a manchas. */
-  nature(trees: number, bushes: number, rocks: number): this {
+  nature(trees: number, bushes: number, rocks: number, where?: (x: number, z: number) => boolean): this {
     this.finish();
     const h = this.half - 2;
     const sow = (n: number, gap: number, slope: number, pick: () => PropId, clump: number): void => {
       let placed = 0;
       for (let i = 0; i < n * 14 && placed < n; i++) {
         const x = this.rng.range(-h, h), z = this.rng.range(-h, h);
+        if (where && !where(x, z)) continue;
         if (this.noise.fbm(x * 0.045 - 60, z * 0.045 + 25, 2) * clump < this.rng.range(-0.5, 0.35) - 0.05) continue;
         if (!this.okSpot(x, z, slope) || !this.isClear(x, z, gap)) continue;
         const id = pick();
@@ -408,9 +422,9 @@ export class MapBuilder {
     return this;
   }
 
-  vehicle(kind: VehicleKind, x: number, z: number, yaw = 0, tag?: string): this {
+  vehicle(kind: VehicleKind, x: number, z: number, yaw = 0, tag?: string, o: { hp?: number; inv?: Inventory } = {}): this {
     this.finish();
-    this.vehicles.push({ kind, x, z, yaw, ...(tag ? { tag } : {}) });
+    this.vehicles.push({ kind, x, z, yaw, ...(tag ? { tag } : {}), ...o });
     this.clear.push([x, z, 3]);
     return this;
   }

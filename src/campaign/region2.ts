@@ -26,7 +26,7 @@ const playa = () => {
     .put('roca_l', -34, 12).put('roca_l', 32, 13).put('roca_m', 14, 21).put('roca_m', -9, 21.5)
     .crate('arma', 8, 23.4, { weapon: 'bazuca', amount: 2 }).crate('comida', -19, 21, { amount: 50 }).crate('arma', 27, -19, { weapon: 'mortero', amount: 3 }).crate('medalla', 34, -2)
     .spawn(0, [[-4, 23], [1.5, 23.6], [11, 23.4], [-11, 23], [-16.4, 22]], [0, -12])
-    .minefield(0, 5, 18, 2.4, 11).forest('palmera', -30, -4, 9, 5, 4).nature(18, 16, 10).build();
+    .minefield(0, 5, 18, 2.4, 11).forest('palmera', -32, 5, 8, 5, 4).forest('palmera', 33, 4, 8, 4, 4).nature(22, 18, 10, (_x, z) => z < -4).build();
 };
 
 // ── 7 · El faro del fin del mundo ────────────────────────────────────────────
@@ -92,7 +92,7 @@ export const REGION2: MissionDef[] = [
     brief: ['A las seis cero cero desembarcáis en Playa Panceta. Según el folleto hay aguas cristalinas. Según el vigía, minas, alambre y un búnker.', 'Subid al acantilado por cualquiera de los dos barrancos y echad a las tropas {de}. Las toallas se quedan en el barco.'],
     map: playa,
     foes: (c) => [army(c.foe, 1, c, facing(0, 24, [
-      foe('recluta', 12, -8.4, { inVehicle: 'nido', ai: 'guardia' }), foe('artillero', -4, -9.4, { ai: 'guardia' }), foe('explorador', 4.4, -9.4, { ai: 'guardia' }), foe('zapador', -22, -10, { ai: 'normal' }), foe('recluta', 20, -10, { ai: 'normal' }), foe('sanitario', -9, -16.6, { ai: 'guardia' }),
+      foe('recluta', 12, -8.4, { inVehicle: 'nido', ai: 'guardia' }), foe('artillero', -4, -9.4, { ai: 'guardia' }), foe('recluta', 4.4, -9.4, { ai: 'guardia' }), foe('zapador', -22, -10, { ai: 'normal' }), foe('sanitario', -9, -16.6, { ai: 'guardia' }),
     ]))],
     goals: [{ id: 'todos', kind: 'eliminar', text: 'Toma el acantilado: que no quede nadie.' }],
     challenge: { text: 'Tumba a uno con su propio nido de ametralladoras.', ok: (l) => slain(l, 'nido_ametralladora') > 0 },
@@ -120,7 +120,7 @@ export const REGION2: MissionDef[] = [
     brief: ['El almirante cumple años y quiere percebes. No es broma. Ojalá lo fuera.', 'Hay tres cajas repartidas por los islotes y un muelle que no llega a todas partes. Tenéis un tanque que flota. El enemigo tiene otro, y también hambre.'],
     map: islas, crates: 0.2,
     foes: (c) => [army(c.foe, 1, c, [
-      foe('recluta', 16, -30, { inVehicle: 'suyo' }), foe('zapador', -36, -7, { ai: 'guardia' }), foe('explorador', -40, -10, { ai: 'guardia' }), foe('artillero', 4, -29, { ai: 'guardia' }), foe('recluta', 34.4, 5, { ai: 'guardia' }), foe('sanitario', 38, 9, { ai: 'guardia' }),
+      foe('recluta', 16, -30, { inVehicle: 'suyo' }), foe('zapador', -36, -7, { ai: 'guardia' }), foe('explorador', -40, -10, { ai: 'guardia' }), foe('artillero', 4, -29, { ai: 'guardia' }), foe('sanitario', 38, 9, { ai: 'guardia' }),
     ])],
     goals: [{ id: 'cajas', kind: 'recoger', n: 3, text: 'Recoge las 3 cajas de percebes.' }],
     triggers: () => [{ when: { on: 'caja', tag: 'percebes2' }, run: [say('cochinillo', 'Esa caja huele a marea baja de la semana pasada. Perfecto, son esos.')] }],
@@ -133,7 +133,7 @@ export const REGION2: MissionDef[] = [
     hook: 'Dos anfibios contra dos anfibios. Gana el que flote.',
     brief: ['Cada verano se corre la regata de la bahía. Este año se inscriben dos anfibios {de} contra dos nuestros, y la organización ha decidido que se puede disparar.', 'Que no quede ninguno enfrente. Hay premio, pero me lo he quedado yo.'],
     map: bahia, crates: 0.25,
-    foes: (c) => [army(c.foe, 1, c, facing(0, 0, [foe('artillero', -4, -33.6, { inVehicle: 'suyo' }), foe('zapador', 18, -33.4, { inVehicle: 'suyo' }), foe('explorador', -2, -38, { ai: 'guardia' }), foe('bombardero', 8, -38, { ai: 'guardia' }), foe('paracaidista', 3, -42)]))],
+    foes: (c) => [army(c.foe, 1, c, facing(0, 0, [foe('artillero', -4, -33.6, { inVehicle: 'suyo' }), foe('zapador', 18, -33.4, { inVehicle: 'suyo' }), foe('recluta', -2, -38, { ai: 'guardia' }), foe('paracaidista', 6, -39)]))],
     goals: [{ id: 'todos', kind: 'eliminar', text: 'Que no quede ningún rival.' }],
     challenge: { text: 'Hunde sus dos anfibios.', ok: (l) => l.b.vehicles.filter((v) => v.tag === 'suyo' && v.dead).length >= 2 },
     talk: [['cochinillo', 'Subíos a los tanques de la orilla. En el agua no hay dónde esconderse, así que disparad primero.']],

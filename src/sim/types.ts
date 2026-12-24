@@ -205,7 +205,7 @@ export type Weather = 'despejado' | 'lluvia' | 'nieve' | 'ventisca' | 'arena' | 
 
 // ── Definición del mapa y de la partida ──────────────────────────────────────
 
-export interface PropSpawn { prop: PropId; x: number; z: number; y?: number; yaw: number; scale: number; seed: number; tag?: string }
+export interface PropSpawn { prop: PropId; x: number; z: number; y?: number; yaw: number; scale: number; seed: number; tag?: string; hp?: number }
 export interface VehicleSpawn { kind: VehicleKind; x: number; z: number; yaw: number; tag?: string; inv?: Inventory; hp?: number }
 export interface CrateSpawn { kind: CrateKind; x: number; z: number; weapon?: WeaponId; amount?: number; tag?: string; y?: number }
 export interface MineSpawn { x: number; z: number; jumping?: boolean }
