@@ -1,0 +1,584 @@
+import { aimDir, clamp, dirToYaw, dist2, TAU, v3, type Vec3 } from '../core/math';
+import type { Rng } from '../core/rng';
+import { CLASSES } from '../data/classes';
+import { prop } from '../data/props';
+import {
+  BOMBA, CUESCO_BOOM, FABADA_BOOM, JAMON, REVENTON_BOOM, TNT_BOOM, weapon, type ExplosionDef, type ProjectileDef, type WeaponId, type WeaponUse,
+} from '../data/weapons';
+import { speedFor, trace } from '../sim/ballistics';
+import { G, type Battle } from '../sim/battle';
+import { exposure, falloff, structureDist } from '../sim/combat';
+import { muzzleOf } from '../sim/projectiles';
+import { aimOf, lockTarget, MIN_POWER, rayPigs, shotSpeed } from '../sim/shooting';
+import type { Difficulty, Pig, Vehicle } from '../sim/types';
+import { nearVehicle, VEHICLES } from '../sim/vehicles';
+import { Nav, type Reach } from './nav';
+
+export interface Level {
+  /** Error de puntería (radianes) y de potencia (fracción). */
+  aim: number; power: number;
+  /** Posiciones que estudia y ruido al elegir. */
+  cells: number; noise: number;
+  /** Segundos de paseo y de pensar. */
+  walk: number; think: number;
+}
+
+export const LEVELS: Record<Difficulty, Level> = {
+  0: { aim: 0.085, power: 0.085, cells: 9, noise: 16, walk: 5, think: 1 },
+  1: { aim: 0.042, power: 0.045, cells: 14, noise: 8, walk: 6.5, think: 0.8 },
+  2: { aim: 0.02, power: 0.022, cells: 20, noise: 4, walk: 7.5, think: 0.6 },
+  3: { aim: 0.008, power: 0.009, cells: 28, noise: 1.5, walk: 8.5, think: 0.5 },
+};
+
+export interface Plan {
+  kind: 'ataque' | 'cura' | 'avanza' | 'vehiculo' | 'pasar';
+  weapon: WeaponId | null;
+  path: { x: number; z: number; y: number }[];
+  target: number;
+  yaw: number; pitch: number; power: number;
+  strike: { x: number; z: number; yaw: number } | null;
+  score: number;
+}
+
+interface Option { score: number; weapon: WeaponId; target: number; yaw: number; pitch: number; power: number; strike: Plan['strike'] }
+
+const BARREL: ExplosionDef = { dmg: 45, r: 4.4, knock: 12 };
+
+/** Valor de una explosión para el bando de `p`, con él situado en `at`. */
+export function blastValue(b: Battle, p: Pig, at: Vec3 | null, x: number, y: number, z: number, def: ExplosionDef, chain = true): number {
+  let v = 0;
+  const gas = def.kind === 'gas';
+  for (const q of b.pigs) {
+    if (q.dead || q.dying || q.state === 'vehiculo') continue;
+    const self = q === p;
+    const px = self && at ? at.x : q.pos.x, py = (self && at ? at.y : q.pos.y) + 0.65, pz = self && at ? at.z : q.pos.z;
+    if (self && !at) continue;
+    const d = Math.max(0, Math.sqrt((px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2) - 0.4);
+    if (d >= def.r) continue;
+    const ex = gas ? 1 : exposure(b, x, y, z, px, py, pz);
+    const dmg = def.dmg * falloff(d, def.r) * ex;
+    let gain = Math.min(dmg, q.hp);
+    if (dmg >= q.hp) gain += 22;
+    if (def.status === 'veneno' && !q.poison) gain += 16;
+    if (def.status === 'sueno' && !q.sleep && q.trait !== 'cabezon') gain += 20;
+    if (def.status === 'locura' && q.trait !== 'cabezon') gain += 14;
+    if (!gas && def.knock > 4) gain += shoveBonus(b, q, px - x, pz - z, def.knock * (1 - 0.6 * (d / def.r)) * ex);
+    if (q.captive) gain *= b.allied(p, q) ? 1.5 : 0;
+    v += b.allied(p, q) ? (self ? -1.7 : -1.35) * gain : gain;
+  }
+  for (const w of b.vehicles) {
+    if (w.dead || w.driver < 0) continue;
+    const d = Math.max(0, Math.hypot(w.pos.x - x, w.pos.y - y, w.pos.z - z) - 1.6);
+    if (d < def.r) v += (b.allied(p, b.pigs[w.driver]!) ? -1 : 0.8) * Math.min(w.hp, def.dmg * falloff(d, def.r));
+  }
+  if (chain && !gas) {
+    for (const s of b.structures) {
+      if (s.dead || !prop(s.prop).boom || Math.abs(s.x - x) > def.r + 1 || Math.abs(s.z - z) > def.r + 1) continue;
+      if (structureDist(b, s, x, y, z) < def.r * 0.8) v += 0.8 * blastValue(b, p, at, s.x, s.y + 0.5, s.z, BARREL, false);
+    }
+  }
+  return v;
+}
+
+/** Premio por empujar hacia el agua, el vacío, una mina o un precipicio. */
+function shoveBonus(b: Battle, q: Pig, dx: number, dz: number, k: number): number {
+  const l = Math.hypot(dx, dz);
+  if (l < 0.05 || k < 4) return 0;
+  const t = b.terrain;
+  const reach = (k * k) / G * 0.8;
+  const ux = dx / l, uz = dz / l;
+  for (let d = 1; d < reach + 1; d += 1) {
+    const x = q.pos.x + ux * d, z = q.pos.z + uz * d;
+    if (!t.inside(x, z, 0.3)) return 45;
+    if (t.waterDepth(x, z) > 1.1) return b.map.waterKind === 'lava' ? 35 : 14;
+    if (t.heightAt(x, z) < q.pos.y - 5) return 12;
+    for (const m of b.mines) if (!m.dead && dist2(m.pos.x, m.pos.z, x, z) < 1) return 16;
+  }
+  return 0;
+}
+
+/** Línea de tiro despejada: sin terreno, muros ni compañeros por medio. */
+export function clearShot(b: Battle, p: Pig, o: Vec3, tx: number, ty: number, tz: number, ignoreOwner = -9999): boolean {
+  const dx = tx - o.x, dy = ty - o.y, dz = tz - o.z;
+  const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const d = { x: dx / l, y: dy / l, z: dz / l };
+  if (b.solids.raycast(o, d, l - 0.4, ignoreOwner)) return false;
+  if (b.terrain.raycast(o, d, l - 0.4)) return false;
+  const h = rayPigs(b, o, d, l - 0.5, p.id);
+  return !h || !b.allied(p, h.pig);
+}
+
+const hidden = (p: Pig, q: Pig): boolean => q.hidden && dist2(p.pos.x, p.pos.z, q.pos.x, q.pos.z) > 7;
+
+export class Brain {
+  readonly nav: Nav;
+  /** Afina la puntería tras fallar sobre el mismo blanco. */
+  private readonly memory = new Map<number, { target: number; n: number }>();
+
+  constructor(readonly b: Battle, private readonly rng: Rng) { this.nav = new Nav(b); }
+
+  foes(p: Pig): Pig[] {
+    return this.b.pigs.filter((q) => !q.dead && !q.dying && !q.captive && !this.b.allied(p, q) && !hidden(p, q));
+  }
+
+  /** Decide el turno. Es un generador para repartir el trabajo entre fotogramas. */
+  *think(p: Pig, lv: Level, freeOnly = false): Generator<void, Plan> {
+    const { b, nav, rng } = this;
+    const none: Plan = { kind: 'pasar', weapon: null, path: [], target: -1, yaw: p.yaw, pitch: 0, power: 0, strike: null, score: 0 };
+    const foes = this.foes(p);
+    if (!foes.length) return none;
+    foes.sort((x, y) => dist2(x.pos.x, x.pos.z, p.pos.x, p.pos.z) - dist2(y.pos.x, y.pos.z, p.pos.x, p.pos.z));
+
+    if (p.vehicle >= 0) {
+      const v = b.vehicles[p.vehicle]!;
+      let best: Option | null = null;
+      for (const w of b.weapons(p)) {
+        const o = this.fromVehicle(p, v, w, foes);
+        yield;
+        if (o && (!best || o.score > best.score)) best = o;
+      }
+      if (best && best.score > 4) return { ...none, ...best, kind: 'ataque' };
+      if (VEHICLES[v.kind].speed > 0) {
+        const f = foes[0]!;
+        return { ...none, kind: 'avanza', path: [{ x: f.pos.x, z: f.pos.z, y: f.pos.y }], target: f.id, score: 1 };
+      }
+      return { ...none, kind: 'vehiculo' };
+    }
+
+    nav.refresh(p.team, p.id);
+    yield;
+    const nearest = dist2(foes[0]!.pos.x, foes[0]!.pos.z, p.pos.x, p.pos.z);
+    let walk = lv.walk;
+    if (p.ai === 'quieto') walk = 0.35;
+    else if (p.ai === 'guardia') walk = nearest < 26 ? lv.walk * 0.7 : 1.2;
+    else if (p.ai === 'asalto') walk = lv.walk * 1.35;
+    walk = Math.min(walk, Math.max(0.4, b.clock - 7));
+    const speed = CLASSES[p.cls].speed ?? 1;
+    const reach = nav.flood(p.pos.x, p.pos.z, walk, speed);
+    yield;
+
+    const cells = this.candidates(p, reach, foes, lv);
+    const arms = b.weapons(p).filter((w) => b.usable(p, w) && (weapon(w).ai ?? 0) > 0 && (!freeOnly || weapon(w).free));
+    let best: { o: Option; cell: number } | null = null;
+    for (const cell of cells) {
+      const at = v3(cell === reach.start ? p.pos.x : nav.cx(cell), cell === reach.start ? p.pos.y : nav.h[cell]!, cell === reach.start ? p.pos.z : nav.cz(cell));
+      const pb = this.place(p, at, reach.cost[cell]!, foes);
+      for (const w of arms) {
+        const o = this.evaluate(p, at, w, foes, lv);
+        if (o) {
+          o.score = o.score * (weapon(w).ai ?? 1) + pb + rng.range(0, lv.noise);
+          if (!best || o.score > best.o.score) best = { o, cell };
+        }
+        yield;
+      }
+    }
+    if (best && best.o.score > 5) {
+      return { kind: weapon(best.o.weapon).cat === 'apoyo' ? 'cura' : 'ataque', path: nav.path(reach, best.cell), ...best.o };
+    }
+    if (freeOnly) return none;
+
+    // Nada a tiro: subirse a un vehículo cercano o acercarse.
+    for (const v of b.vehicles) {
+      if (v.dead || v.driver >= 0 || p.ai === 'quieto') continue;
+      const c = nav.cell(v.pos.x, v.pos.z);
+      let to = -1, tc = Infinity;
+      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+        const k = c + dj * nav.n + di;
+        if (k >= 0 && k < reach.cost.length && reach.cost[k]! < tc) { tc = reach.cost[k]!; to = k; }
+      }
+      if (to >= 0 && tc < walk && dist2(nav.cx(to), nav.cz(to), v.pos.x, v.pos.z) < 3) {
+        return { ...none, kind: 'vehiculo', path: nav.path(reach, to), score: 3 };
+      }
+    }
+    if (p.ai === 'quieto' || (p.ai === 'guardia' && nearest > 26)) return none;
+    const far = nav.flood(p.pos.x, p.pos.z, 90, speed);
+    yield;
+    let goal = -1, gc = Infinity;
+    for (const f of foes) {
+      const c = nav.cell(f.pos.x, f.pos.z);
+      for (const k of [c, c + 1, c - 1, c + nav.n, c - nav.n]) if (far.cost[k]! < gc) { gc = far.cost[k]!; goal = k; }
+    }
+    // Una caja de camino también vale.
+    for (const q of b.crates) {
+      if (q.dead || q.kind === 'objetivo') continue;
+      const c = nav.cell(q.pos.x, q.pos.z);
+      const cost = (far.cost[c] ?? Infinity) * 1.25 + (p.hp < p.maxHp * 0.5 && q.kind === 'comida' ? -6 : 0);
+      if (far.cost[c]! < Infinity && cost < gc) { gc = cost; goal = c; }
+    }
+    if (goal < 0) return none;
+    let k = goal;
+    while (k !== -1 && far.cost[k]! > walk) k = far.from[k]!;
+    if (k < 0 || k === far.start) return none;
+    return { ...none, kind: 'avanza', path: nav.path(far, k), score: 2 };
+  }
+
+  private candidates(p: Pig, r: Reach, foes: Pig[], lv: Level): number[] {
+    const { nav, b, rng } = this;
+    const out = [r.start];
+    const ok: number[] = [];
+    for (let k = 0; k < r.cost.length; k++) if (r.cost[k]! < Infinity && k !== r.start && nav.w[k]! < 5) ok.push(k);
+    if (!ok.length) return out;
+    // Casillas pegadas a cada enemigo: para el cuerpo a cuerpo y las cargas.
+    for (const f of foes.slice(0, 3)) {
+      let bk = -1, bd = Infinity;
+      for (const k of ok) {
+        const d = dist2(nav.cx(k), nav.cz(k), f.pos.x, f.pos.z);
+        if (d < 1.75 && d > 0.75 && Math.abs(nav.h[k]! - f.pos.y) < 1 && r.cost[k]! + Math.abs(d - 1.2) < bd) { bd = r.cost[k]! + Math.abs(d - 1.2); bk = k; }
+      }
+      if (bk >= 0) out.push(bk);
+    }
+    for (const c of b.crates) {
+      if (c.dead || c.kind === 'objetivo') continue;
+      const k = nav.cell(c.pos.x, c.pos.z);
+      if (r.cost[k]! < Infinity && out.length < lv.cells) out.push(k);
+    }
+    const f = foes[0]!;
+    // El resto, por sorteo con preferencia por las que ven algo o están a media distancia.
+    let guard = 0;
+    while (out.length < lv.cells && guard++ < lv.cells * 6) {
+      let a = rng.pick(ok);
+      const c = rng.pick(ok);
+      const da = Math.abs(dist2(nav.cx(a), nav.cz(a), f.pos.x, f.pos.z) - 16), dc = Math.abs(dist2(nav.cx(c), nav.cz(c), f.pos.x, f.pos.z) - 16);
+      if (dc + r.cost[c]! * 0.8 < da + r.cost[a]! * 0.8) a = c;
+      if (!out.includes(a)) out.push(a);
+    }
+    void p;
+    return out;
+  }
+
+  /** Lo buena o mala que es una casilla para acabar el turno. */
+  private place(p: Pig, at: Vec3, cost: number, foes: Pig[]): number {
+    const { b } = this;
+    let v = -cost * 0.7;
+    const eye = { x: at.x, y: at.y + 0.9, z: at.z };
+    let seen = 0;
+    for (const f of foes.slice(0, 5)) {
+      if (dist2(f.pos.x, f.pos.z, at.x, at.z) < 38 && clearShot(b, p, eye, f.pos.x, f.pos.y + 0.8, f.pos.z)) seen++;
+    }
+    v -= seen * (p.hp < 40 ? 2.6 : 1.4);
+    for (const c of b.crates) {
+      if (c.dead || dist2(c.pos.x, c.pos.z, at.x, at.z) > 1.3) continue;
+      if (c.kind === 'arma') v += 12;
+      if (c.kind === 'comida') v += Math.min(c.amount, p.maxHp - p.hp) * 0.6;
+    }
+    if (p.hp < p.maxHp * 0.5) for (const s of b.structures) if (!s.dead && prop(s.prop).heals && dist2(s.x, s.z, at.x, at.z) < prop(s.prop).r + 2) v += 12;
+    for (const s of b.structures) if (!s.dead && prop(s.prop).boom && dist2(s.x, s.z, at.x, at.z) < 3.5) v -= 5;
+    if (!b.terrain.inside(at.x, at.z, 3)) v -= 7;
+    return v;
+  }
+
+  private evaluate(p: Pig, at: Vec3, id: WeaponId, foes: Pig[], lv: Level): Option | null {
+    const { b } = this;
+    const w = weapon(id);
+    const u: WeaponUse = w.use;
+    const mk = (score: number, target: Pig, yaw = 0, pitch = 0, power = 1): Option => ({ score, weapon: id, target: target.id, yaw, pitch, power, strike: null });
+    let best: Option | null = null;
+    const take = (o: Option | null): void => { if (o && (!best || o.score > best.score)) best = o; };
+    const eye = v3(at.x, at.y + 1, at.z);
+
+    switch (u.kind) {
+      case 'melee':
+        for (const f of foes) {
+          const dx = f.pos.x - at.x, dz = f.pos.z - at.z, d = Math.hypot(dx, dz);
+          if (d > u.range + 0.25 || Math.abs(f.pos.y - at.y) > 1.2) continue;
+          take(mk(Math.min(u.dmg, f.hp) + (u.dmg >= f.hp ? 22 : 0) + shoveBonus(b, f, dx, dz, u.knock) + 3, f, dirToYaw(dx, dz)));
+        }
+        break;
+
+      case 'gun': {
+        const list = u.heal ? b.pigs.filter((q) => q !== p && !q.dead && !q.dying && b.allied(p, q) && q.hp < q.maxHp - 20) : foes;
+        for (const f of list) {
+          const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
+          if (d > u.range * 0.95) continue;
+          const ty = f.pos.y + (lv.aim < 0.03 && u.scope ? 1.2 : 0.72);
+          const target = f.vehicle >= 0 ? f.pos.y + 0.9 : ty;
+          if (!clearShot(b, p, eye, f.pos.x, target, f.pos.z, f.vehicle >= 0 ? -2 - f.vehicle : -9999)) continue;
+          const sigma = Math.hypot(u.spread, lv.aim * 0.42);
+          const hit = clamp(0.42 / Math.max(0.35, d * sigma), 0, 1) ** 1.2;
+          let dmg = u.pellets ? Math.min(u.max ?? 99, u.dmg + (u.extra ?? 0) * (u.pellets * clamp(0.42 / Math.max(0.3, d * u.spread), 0, 1) - 1)) : u.dmg * (u.rounds ?? 1);
+          if (f.vehicle >= 0) dmg *= u.armor ?? 0.2;
+          if (u.heal) { take(mk(Math.min(u.heal, f.maxHp - f.hp) * 0.8 * hit, f, dirToYaw(f.pos.x - at.x, f.pos.z - at.z), Math.atan2(target - eye.y, d))); continue; }
+          let v = Math.min(dmg, f.hp) * hit + (dmg >= f.hp ? 22 * hit : 0);
+          if (u.status === 'sueno') v += f.trait === 'cabezon' ? 0 : 18 * hit;
+          v += shoveBonus(b, f, f.pos.x - at.x, f.pos.z - at.z, (u.knock ?? 0) * (u.pellets ? 3.4 : 1)) * hit * 0.6;
+          take(mk(v, f, dirToYaw(f.pos.x - at.x, f.pos.z - at.z), Math.atan2(target - eye.y, d)));
+        }
+        break;
+      }
+
+      case 'flame':
+        for (const f of foes) {
+          const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
+          if (d > u.range * 0.8 || !clearShot(b, p, eye, f.pos.x, f.pos.y + 0.7, f.pos.z)) continue;
+          take(mk(Math.min(u.max + 8, f.hp) * 0.9 + (u.max >= f.hp ? 22 : 0), f, dirToYaw(f.pos.x - at.x, f.pos.z - at.z), Math.atan2(f.pos.y + 0.7 - eye.y, d)));
+        }
+        break;
+
+      case 'throw':
+        if (u.proj.heal) {
+          const hp = u.proj.heal;
+          for (const q of b.pigs) {
+            if (q.dead || q.dying || !b.allied(p, q) || q.hp > q.maxHp * 0.7) continue;
+            const d = dist2(q.pos.x, q.pos.z, at.x, at.z);
+            if (d < 1.5 || d > 16) continue;
+            let v = 0;
+            for (const r of b.pigs) if (!r.dead && dist2(r.pos.x, r.pos.z, q.pos.x, q.pos.z) < hp.r) v += (b.allied(p, r) ? 0.8 : -0.9) * Math.min(hp.hp, r.maxHp - r.hp);
+            const s = this.lob(p, at, id, u.proj, u, q.pos, 0.95);
+            if (s && v > 5) take({ ...mk(v, q, s.yaw, s.pitch, s.power) });
+          }
+          break;
+        }
+        for (const f of foes.slice(0, 3)) {
+          const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
+          if (d < 3.4 || d > 24) continue;
+          for (const pt of [0.7, 1.05]) {
+            const s = this.lob(p, at, id, u.proj, u, f.pos, pt);
+            if (s && u.proj.boom) take(mk(blastValue(b, p, at, s.x, s.y, s.z, wide(u.proj)) * 0.85, f, s.yaw, s.pitch, s.power));
+          }
+        }
+        break;
+
+      case 'launch': {
+        if (u.proj.seek) {
+          for (const f of foes) {
+            const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
+            if (d > 60 || d < 6 || (CLASSES[f.cls].stealth && d > 13)) continue;
+            take(mk(blastValue(b, p, at, f.pos.x, f.pos.y + 0.5, f.pos.z, u.proj.boom!) * 0.8, f, dirToYaw(f.pos.x - at.x, f.pos.z - at.z), 0.35));
+          }
+          break;
+        }
+        for (const f of foes.slice(0, 4)) {
+          const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
+          if (d < 4.2) continue;
+          const lo = u.minPitch ?? -0.6, hi = u.maxPitch ?? 1.4;
+          for (const pt of u.fixed ? [0] : lo > 0.5 ? [0.95, 1.2] : [0.32, 0.8]) {
+            if (pt < lo || pt > hi) continue;
+            const s = u.fixed ? this.flat(p, at, u.proj, f) : this.lob(p, at, id, u.proj, u, f.pos, pt);
+            if (s && u.proj.boom) take(mk(blastValue(b, p, at, s.x, s.y, s.z, wide(u.proj)), f, s.yaw, s.pitch, s.power));
+          }
+        }
+        break;
+      }
+
+      case 'place': {
+        if (u.item !== 'tnt' && u.item !== 'fabada') break;
+        const def = u.item === 'tnt' ? TNT_BOOM : FABADA_BOOM;
+        for (const f of foes) {
+          const dx = f.pos.x - at.x, dz = f.pos.z - at.z, d = Math.hypot(dx, dz);
+          if (d > 2.1 || Math.abs(f.pos.y - at.y) > 1.5) continue;
+          take(mk(blastValue(b, p, null, at.x + (dx / d) * 0.8, at.y + 0.2, at.z + (dz / d) * 0.8, def) * 0.95, f, dirToYaw(dx, dz)));
+        }
+        break;
+      }
+
+      case 'strike': {
+        const f0 = foes[0]!;
+        for (const f of foes) {
+          const { x, y, z } = f.pos;
+          if (u.strike === 'jamon') take({ ...mk(blastValue(b, p, at, x, y + 0.2, z, JAMON.boom!) * 0.9, f), strike: { x, z, yaw: 0 } });
+          else {
+            for (let k = 0; k < 4; k++) {
+              const yaw = (k / 4) * Math.PI, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+              let v = 0;
+              if (u.strike === 'estampida') {
+                for (const q of b.pigs) {
+                  if (q.dead || q.state === 'vehiculo') continue;
+                  const rx = q.pos.x - x, rz = q.pos.z - z;
+                  if (Math.abs(rx * dx + rz * dz) < 14 && Math.abs(rx * dz - rz * dx) < 3) v += b.allied(p, q) ? -24 : 18;
+                }
+              } else {
+                const n = u.strike === 'bombas' ? 5 : 4, gap = u.strike === 'bombas' ? 3.4 : 4.2;
+                const def = u.strike === 'bombas' ? BOMBA.boom! : { dmg: 34, r: 4.4, knock: 5 };
+                for (let i = 0; i < n; i++) {
+                  const o = (i - (n - 1) / 2) * gap;
+                  v += blastValue(b, p, at, x + dx * o, b.terrain.heightAt(x + dx * o, z + dz * o) + 0.2, z + dz * o, def, false) * 0.75;
+                }
+              }
+              take({ ...mk(v, f), strike: { x, z, yaw } });
+            }
+          }
+        }
+        void f0;
+        break;
+      }
+
+      case 'self':
+        if (u.effect === 'cuesco') take(mk(blastValue(b, p, null, at.x, at.y + 0.4, at.z, CUESCO_BOOM), foes[0]!));
+        else if (u.effect === 'reventon' && p.hp < 30) take(mk(blastValue(b, p, null, at.x, at.y + 0.6, at.z, REVENTON_BOOM) - 30, foes[0]!));
+        else if (u.effect === 'bocata' && p.maxHp - p.hp > 45) take(mk(30, foes[0]!));
+        else if (u.effect === 'camuflaje' && !p.hidden) take(mk(6, foes[0]!));
+        break;
+
+      case 'touch':
+        for (const q of u.effect === 'curar' ? b.pigs : foes) {
+          if (q === p || q.dead || q.dying) continue;
+          const d = dist2(q.pos.x, q.pos.z, at.x, at.z);
+          if (d > u.range || Math.abs(q.pos.y - at.y) > 1.2) continue;
+          if (u.effect === 'curar') { if (b.allied(p, q) && q.maxHp - q.hp > 8) take(mk(Math.min(25, q.maxHp - q.hp) + (q.poison ? 10 : 0), q, dirToYaw(q.pos.x - at.x, q.pos.z - at.z))); } else take(mk(9, q, dirToYaw(q.pos.x - at.x, q.pos.z - at.z)));
+        }
+        break;
+
+      default:
+    }
+    return best;
+  }
+
+  /** Tiro parabólico hasta un punto: fórmula en vacío y corrección con trayectorias reales. */
+  lob(p: Pig, at: Vec3, id: WeaponId, def: ProjectileDef, u: WeaponUse, to: Vec3, pitch: number, from?: Vec3): { yaw: number; pitch: number; power: number; x: number; y: number; z: number; err: number } | null {
+    const { b } = this;
+    const top = shotSpeed(p, def, u, 1);
+    const g = G * (def.grav ?? 1);
+    const bouncy = def.bounce !== undefined && !def.touchy;
+    let ax = to.x, az = to.z;
+    const ty = to.y + (def.burstAt !== undefined ? def.burstAt : 0.3);
+    let best: { yaw: number; pitch: number; power: number; x: number; y: number; z: number; err: number } | null = null;
+    const keep = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+    p.pos.x = at.x; p.pos.y = at.y; p.pos.z = at.z;
+    if (bouncy) { const d = Math.hypot(ax - at.x, az - at.z) || 1; ax -= ((ax - at.x) / d) * d * 0.12; az -= ((az - at.z) / d) * d * 0.12; }
+    for (let i = 0; i < 4; i++) {
+      const yaw = dirToYaw(ax - at.x, az - at.z);
+      const o = from ?? muzzleOf(b, p, yaw, pitch);
+      const d = Math.hypot(ax - o.x, az - o.z);
+      const v = speedFor(d, ty - o.y, pitch, g);
+      if (!(v <= top * 1.02)) break;
+      const s = Math.max(MIN_POWER * top, Math.min(v, top));
+      const dir = aimDir(yaw, pitch);
+      const tr = trace(b, def, o, { x: dir.x * s, y: dir.y * s, z: dir.z * s }, p.id, 7);
+      const err = Math.hypot(tr.end.x - to.x, tr.end.z - to.z);
+      if (!best || err < best.err) best = { yaw, pitch, power: s / top, x: tr.end.x, y: tr.end.y, z: tr.end.z, err };
+      if (err < 0.55) break;
+      ax += (to.x - tr.end.x) * 0.9; az += (to.z - tr.end.z) * 0.9;
+    }
+    p.pos.x = keep.x; p.pos.y = keep.y; p.pos.z = keep.z;
+    void id;
+    return best;
+  }
+
+  /** Tiro tenso de los cohetes de velocidad fija. */
+  private flat(p: Pig, at: Vec3, def: ProjectileDef, f: Pig): { yaw: number; pitch: number; power: number; x: number; y: number; z: number } | null {
+    const { b } = this;
+    const keep = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+    p.pos.x = at.x; p.pos.y = at.y; p.pos.z = at.z;
+    const yaw = dirToYaw(f.pos.x - at.x, f.pos.z - at.z);
+    const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
+    let pitch = Math.atan2(f.pos.y + 0.6 - at.y - 1, d);
+    let end: Vec3 | null = null;
+    for (let i = 0; i < 3; i++) {
+      const o = muzzleOf(b, p, yaw, pitch);
+      const dir = aimDir(yaw, pitch);
+      const tr = trace(b, def, o, { x: dir.x * def.speed, y: dir.y * def.speed, z: dir.z * def.speed }, p.id, 4);
+      end = tr.end;
+      const dd = dist2(end.x, end.z, at.x, at.z);
+      if (tr.pig === f.id || Math.abs(dd - d) < 1) break;
+      if (dd < d) pitch += 0.03;
+      else pitch -= Math.atan2(end.y - f.pos.y - 0.5, d) * 0.7;
+    }
+    p.pos.x = keep.x; p.pos.y = keep.y; p.pos.z = keep.z;
+    return end ? { yaw, pitch, power: 1, x: end.x, y: end.y, z: end.z } : null;
+  }
+
+  private fromVehicle(p: Pig, v: Vehicle, id: WeaponId, foes: Pig[]): Option | null {
+    const { b } = this;
+    const u: WeaponUse = weapon(id).use;
+    if (!b.usable(p, id)) return null;
+    const d = VEHICLES[v.kind];
+    let best: Option | null = null;
+    for (const f of foes.slice(0, 5)) {
+      const yaw = dirToYaw(f.pos.x - v.pos.x, f.pos.z - v.pos.z);
+      const o = { x: v.pos.x - Math.sin(yaw) * d.muzzle.fwd, y: v.pos.y + d.muzzle.y, z: v.pos.z - Math.cos(yaw) * d.muzzle.fwd };
+      const dist = dist2(f.pos.x, f.pos.z, v.pos.x, v.pos.z);
+      let score = 0, pitch = 0, power = 1;
+      if (u.kind === 'launch' && u.proj.boom) {
+        for (const pt of [0.12, 0.4, 0.72]) {
+          if (pt < d.gun[0] || pt > d.gun[1]) continue;
+          const s = this.lob(p, v.pos, id, u.proj, u, f.pos, pt, o);
+          if (!s) continue;
+          const val = blastValue(b, p, null, s.x, s.y, s.z, wide(u.proj)) * (weapon(id).ai ?? 1);
+          if (val > score) { score = val; pitch = pt; power = s.power; }
+        }
+      } else if (u.kind === 'gun') {
+        pitch = Math.atan2(f.pos.y + 0.7 - o.y, dist);
+        if (dist < u.range * 0.9 && pitch > d.gun[0] && pitch < d.gun[1] && clearShot(b, p, o, f.pos.x, f.pos.y + 0.7, f.pos.z, -2 - v.id)) {
+          score = Math.min(f.hp, u.dmg * (u.rounds ?? 1) * clamp(0.45 / (dist * u.spread), 0.1, 1));
+        }
+      } else if (u.kind === 'flame') {
+        pitch = Math.atan2(f.pos.y + 0.7 - o.y, dist);
+        if (dist < u.range * 0.8 && clearShot(b, p, o, f.pos.x, f.pos.y + 0.7, f.pos.z, -2 - v.id)) score = 40;
+      }
+      if (score > 0 && (!best || score > best.score)) best = { score, weapon: id, target: f.id, yaw, pitch, power, strike: null };
+    }
+    return best;
+  }
+
+  /** Recalcula la puntería desde donde está de verdad y le añade el error humano. */
+  refine(p: Pig, plan: Plan, lv: Level): void {
+    const { b, rng } = this;
+    const id = plan.weapon!;
+    const u: WeaponUse = weapon(id).use;
+    const f = b.pigs[plan.target];
+    if (f && p.vehicle < 0) {
+      if ((u.kind === 'throw' || (u.kind === 'launch' && !u.fixed)) && !u.proj.seek) {
+        const s = this.lob(p, p.pos, id, u.proj, u, f.pos, plan.pitch);
+        if (s) { plan.yaw = s.yaw; plan.power = s.power; }
+      } else if (u.kind === 'launch' && !u.proj.seek) {
+        const s = this.flat(p, p.pos, u.proj, f);
+        if (s) { plan.yaw = s.yaw; plan.pitch = s.pitch; }
+      } else if (u.kind === 'launch') {
+        plan.yaw = dirToYaw(f.pos.x - p.pos.x, f.pos.z - p.pos.z);
+        if (lockTarget(b, p, plan.yaw, plan.pitch)?.id !== f.id) plan.pitch = 0.25;
+      } else if (u.kind !== 'strike' && u.kind !== 'self') {
+        plan.yaw = dirToYaw(f.pos.x - p.pos.x, f.pos.z - p.pos.z);
+        const a = aimOf(b, p, id, plan.yaw, plan.pitch);
+        const ty = f.pos.y + (u.kind === 'gun' && u.scope && lv.aim < 0.03 ? 1.2 : 0.72);
+        plan.pitch = Math.atan2(ty - a.o.y, Math.max(0.5, dist2(f.pos.x, f.pos.z, a.o.x, a.o.z)));
+      }
+    }
+    const m = this.memory.get(p.id);
+    const again = m && m.target === plan.target ? m.n : 0;
+    this.memory.set(p.id, { target: plan.target, n: again + 1 });
+    const k = 0.62 ** Math.min(4, again);
+    const gun = u.kind === 'gun' || u.kind === 'flame';
+    plan.yaw += rng.gauss() * lv.aim * k * (gun ? 0.42 : 0.8);
+    plan.pitch += gun ? rng.gauss() * lv.aim * k * 0.3 : 0;
+    plan.power = clamp(plan.power * (1 + rng.gauss() * lv.power * k), MIN_POWER, 1);
+    if (plan.strike) { plan.strike.x += rng.gauss() * lv.aim * 22; plan.strike.z += rng.gauss() * lv.aim * 22; }
+  }
+
+  /** Mejor sitio para esconderse en los segundos que quedan. */
+  shelter(p: Pig, seconds: number): { x: number; z: number; y: number }[] {
+    const { b, nav, rng } = this;
+    nav.refresh(p.team, p.id);
+    const r = nav.flood(p.pos.x, p.pos.z, seconds, CLASSES[p.cls].speed ?? 1);
+    const foes = this.foes(p).slice(0, 5);
+    const bombs = b.projectiles.filter((q) => !q.dead && q.def.boom);
+    let best = r.start, bs = -Infinity;
+    for (let i = 0; i < 46; i++) {
+      const k = i === 0 ? r.start : this.randomCell(r, p, seconds, rng);
+      if (k < 0 || r.cost[k] === Infinity || nav.w[k]! > 4) continue;
+      const x = nav.cx(k), z = nav.cz(k), y = nav.h[k]!;
+      let s = -r.cost[k]! * 0.4;
+      const eye = v3(x, y + 0.9, z);
+      for (const f of foes) if (dist2(f.pos.x, f.pos.z, x, z) < 40 && clearShot(b, p, eye, f.pos.x, f.pos.y + 0.8, f.pos.z)) s -= 5;
+      for (const q of bombs) { const d = dist2(q.pos.x, q.pos.z, x, z); const R = q.def.boom!.r + 1.2; if (d < R) s -= 60 * (1 - d / R) + 12; }
+      for (const q of b.structures) if (!q.dead && prop(q.prop).boom && dist2(q.x, q.z, x, z) < 4) s -= 6;
+      if (s > bs) { bs = s; best = k; }
+    }
+    return nav.path(r, best);
+  }
+
+  private randomCell(r: Reach, p: Pig, seconds: number, rng: Rng): number {
+    const a = rng.range(0, TAU), d = rng.range(1, seconds * 5);
+    const k = this.nav.cell(p.pos.x + Math.cos(a) * d, p.pos.z + Math.sin(a) * d);
+    return r.cost[k]! < Infinity ? k : -1;
+  }
+
+  nearVehicle(p: Pig): Vehicle | null { return nearVehicle(this.b, p); }
+}
+
+/** Las armas que se dividen cubren más: se valoran con una explosión equivalente. */
+function wide(d: ProjectileDef): ExplosionDef {
+  const m = d.boom!;
+  if (!d.split) return m;
+  const extra = d.split.def.boom?.dmg ?? 0;
+  return { ...m, dmg: m.dmg + extra * Math.min(2, d.split.n * 0.22), r: m.r + d.split.spread * 0.35 };
+}
