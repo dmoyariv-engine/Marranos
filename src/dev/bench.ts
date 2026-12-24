@@ -11,12 +11,15 @@ import type { ClassId } from '../data/classes';
 import type { NationId } from '../data/nations';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { itemMesh, objectItem, OBJECT_IDS, weaponItem } from '../render/items';
+import { PigActor, type ActName, type ActorState } from '../render/pig/actor';
 import { pigGeometry } from '../render/pig/body';
 import { pigMaterial, pigUniforms } from '../render/pig/material';
 import { makeRig } from '../render/pig/rig';
 import { propModel, variants } from '../render/propModels';
 import { PropsView } from '../render/propsView';
 import { Stage } from '../render/stage';
+import { VehicleView, vehicleParts } from '../render/vehicleView';
+import type { Vehicle, VehicleKind } from '../sim/types';
 import { TerrainView } from '../render/terrainView';
 import { WaterView } from '../render/waterView';
 
@@ -67,7 +70,44 @@ function sheet(items: { name: string; make: () => THREE.Object3D }[], cols: numb
   });
 }
 
-if (q.has('pigs')) {
+if (q.has('vehiculos')) {
+  const kinds: VehicleKind[] = ['tanque', 'anfibio', 'artilleria', 'nido'];
+  sheet(kinds.map((kind) => ({ name: `${kind} · ${(['hull', 'turret', 'gun'] as const).reduce((n, k) => n + vehicleParts(kind)[k].index!.count / 3, 0)}`, make: () => {
+    const v = { id: 0, kind, pos: { x: 0, y: 0, z: 0 }, yaw: 0, turret: 0.5, gun: 0.2, vel: 0, dead: q.has('roto'), wet: false } as Vehicle;
+    const w = new VehicleView(v, () => 0); w.update(0.016, v.pos); w.update(0.016, v.pos);
+    const g = new THREE.Group(); g.add(w.group);
+    if (!v.dead) { const a = new PigActor('espana', 'recluta', 3); const st = { pos: v.pos, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, state: 'vehiculo', stateT: 1, onGround: true, speed: 0, weapon: 'fusil', poison: 0, sleep: 0, panic: 0, burn: 0, hidden: false, jet: 0, dying: false, dead: false, captive: false, carry: false, hp: 50, maxHp: 50, bigHead: false } as ActorState; for (let t = 0; t < 1; t += 1 / 60) a.update(st, { dt: 1 / 60, time: t, active: true, charge: 0, charging: false, seat: { x: w.seatPos.x, y: w.seatPos.y, z: w.seatPos.z, yaw: v.turret, pitch: v.gun } }); g.add(a.group); }
+    g.updateMatrixWorld(true);
+    return g;
+  } })), num('cols', 4), new THREE.Box3(new THREE.Vector3(-1.6, 0, -2), new THREE.Vector3(1.6, 2.4, 2)));
+  requestAnimationFrame(() => requestAnimationFrame(done));
+} else if (q.has('poses')) {
+  // Lámina de actuaciones: ?poses=corre,apunta…
+  const base = (o: Partial<ActorState>): ActorState => ({ pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, state: 'pie', stateT: 1, onGround: true, speed: 0, weapon: 'fusil', poison: 0, sleep: 0, panic: 0, burn: 0, hidden: false, jet: 0, dying: false, dead: false, captive: false, carry: false, hp: 50, maxHp: 50, bigHead: false, ...o });
+  type P = { s: Partial<ActorState>; active?: boolean; act?: ActName; at?: number; run?: number; charge?: number; seat?: boolean; T?: number };
+  const POSES: Record<string, P> = {
+    quieto: { s: {} }, corre1: { s: {}, run: 5.3, T: 1.02 }, corre2: { s: {}, run: 5.3, T: 1.1 }, corre3: { s: {}, run: 5.3, T: 1.17 }, anda: { s: {}, run: 1.6 }, apunta: { s: { pitch: 0.15 }, active: true }, alto: { s: { pitch: 0.9 }, active: true },
+    bazuca: { s: { weapon: 'bazuca', pitch: 0.5 }, active: true }, bazucab: { s: { weapon: 'bazuca' } }, pistola: { s: { weapon: 'pistola' }, active: true }, granada: { s: { weapon: 'granada' }, active: true }, carga: { s: { weapon: 'granada', pitch: 0.5 }, active: true, charge: 1 }, lanza: { s: { weapon: 'granada' }, active: true, act: 'lanza', at: 0.12 },
+    sable: { s: { weapon: 'sable' }, active: true }, tajo1: { s: { weapon: 'sable' }, active: true, act: 'golpe', at: 0.13 }, tajo2: { s: { weapon: 'sable' }, active: true, act: 'golpe', at: 0.3 }, bayoneta: { s: { weapon: 'bayoneta' }, active: true, act: 'golpe', at: 0.27 }, pesada: { s: { weapon: 'ametralladora_pesada' }, active: true },
+    cava: { s: { weapon: 'pala' }, active: true, act: 'cava', at: 0.29 }, coloca: { s: { weapon: 'mina' }, active: true, act: 'coloca', at: 0.32 }, come: { s: { weapon: 'bocata' }, active: true, act: 'come', at: 0.4 }, salta: { s: { state: 'aire', onGround: false, vel: { x: 0, y: 3, z: 0 } } }, cae: { s: { state: 'aire', onGround: false, vel: { x: 0, y: -9, z: 0 } } },
+    vuela: { s: { state: 'volando', onGround: false, vel: { x: 0, y: 3, z: -6 } }, T: 0.7 }, nada: { s: { state: 'nadando', onGround: false } }, paracaidas: { s: { state: 'paracaidas', onGround: false } }, duerme: { s: { sleep: 2 } }, panico: { s: { panic: 1 }, run: 6 }, veneno: { s: { poison: 2 } }, muriendo: { s: { dying: true, hp: 0 } },
+    saluda: { s: { dying: true, hp: 0 }, act: 'saluda', at: 0.6 }, celebra: { s: { weapon: 'pasar' }, act: 'celebra', at: 0.65 }, risa: { s: { weapon: 'pasar' }, act: 'risa', at: 0.5 }, llora: { s: { weapon: 'pasar' }, act: 'llora', at: 1 }, oculto: { s: { hidden: true } }, preso: { s: { captive: true } }, mochila: { s: { state: 'aire', jet: 2, onGround: false, vel: { x: 0, y: 4, z: 0 } }, active: true }, trufa: { s: { carry: true }, run: 5 }, cabezon: { s: { bigHead: true } },
+  };
+  const names = q.get('poses') === 'todas' ? Object.keys(POSES) : q.get('poses')!.split(',');
+  const [n, cl] = (q.get('quien') ?? 'espana:recluta').split(':') as [NationId, ClassId];
+  sheet(names.map((nm) => ({ name: nm, make: () => {
+    const p = POSES[nm]!, a = new PigActor(n, cl, 3), st = base(p.s), T = p.T ?? 1.2, h = 1 / 60;
+    let acted = false;
+    for (let t = 0; t < T; t += h) {
+      if (p.run) { st.pos.z -= p.run * h; st.speed = p.run; }
+      if (p.act && !acted && t >= T - (p.at ?? 0.3)) { a.play(p.act); acted = true; }
+      a.update(st, { dt: h, time: t, active: p.active ?? false, charge: p.charge ?? 0, charging: p.charge !== undefined });
+    }
+    const g = new THREE.Group(); a.group.position.set(0, 0, 0); g.add(a.group); g.updateMatrixWorld(true);
+    return g;
+  } })), num('cols', 8), new THREE.Box3(new THREE.Vector3(-0.6, -0.1, -0.8), new THREE.Vector3(0.6, 1.7, 0.5)));
+  requestAnimationFrame(() => requestAnimationFrame(done));
+} else if (q.has('pigs')) {
   // ?pigs=espana:recluta,britania:artillero
   const t0 = performance.now();
   const items = q.get('pigs')!.split(',').map((s) => {
