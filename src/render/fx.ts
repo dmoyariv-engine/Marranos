@@ -79,7 +79,7 @@ export class Particles {
   private readonly data: Float32Array;
   private head = 0; private from = -1; private to = -1; private wrapped = false;
   time = 0;
-  readonly uni = { uNow: { value: 0 }, uFogCol: { value: new THREE.Color() }, uFogD: { value: 0 }, uDrift: { value: new THREE.Vector2() }, tAtlas: { value: null as THREE.Texture | null }, uDay: { value: new THREE.Color(1, 1, 1) } };
+  readonly uni = { uNow: { value: 0 }, uFogCol: { value: new THREE.Color() }, uFogD: { value: 0 }, uDrift: { value: new THREE.Vector2() }, tAtlas: { value: null as THREE.Texture | null }, uDay: { value: new THREE.Color(1, 1, 1) }, tHeight: { value: null as THREE.Texture | null }, uHalf: { value: 1 }, uN: { value: 1 } };
 
   constructor(readonly max: number) {
     atlasTex ??= atlas();
@@ -87,6 +87,8 @@ export class Particles {
     this.data = new Float32Array(max * STRIDE);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
     this.buf.setUsage(THREE.DynamicDrawUsage);
+    // Lo pendiente se acumula hasta que llega de verdad a la tarjeta.
+    this.buf.onUpload(() => { this.from = this.to = -1; this.wrapped = false; });
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -96,7 +98,7 @@ export class Particles {
       uniforms: this.uni, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: true,
       vertexShader: /* glsl */`
         attribute vec4 iA, iB, iC, iD, iE, iF; uniform float uNow, uFogD; uniform vec2 uDrift;
-        varying vec2 vUv; varying vec4 vCol; varying float vGlow, vFog;
+        varying vec2 vUv; varying vec4 vCol; varying float vGlow, vFog; varying vec4 vWp;
         void main() {
           float t = uNow - iA.w, u = t / iB.w;
           if (t < 0.0 || u >= 1.0) { gl_Position = vec4(3.0, 3.0, 3.0, 1.0); return; }
@@ -120,15 +122,18 @@ export class Particles {
             } else v.xy += q;
           }
           gl_Position = projectionMatrix * v;
+          // Posición en el mundo, para fundir el borde con el suelo.
+          vWp = vec4((vec4(v.xyz - viewMatrix[3].xyz, 0.0) * viewMatrix).xyz, mode < 0.5 ? s * 0.45 : 0.0);
           float tile = iF.x; vec2 uv = position.xy * 0.485 + 0.5;
           vUv = (vec2(mod(tile, 4.0), 3.0 - floor(tile / 4.0)) + uv) * 0.25;
           vCol = mix(iD, iE, u); vCol.a *= smoothstep(0.0, 0.05, u);
           vFog = 1.0 - exp(-uFogD * uFogD * v.z * v.z);
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D tAtlas; uniform vec3 uFogCol, uDay; varying vec2 vUv; varying vec4 vCol; varying float vGlow, vFog;
+        uniform sampler2D tAtlas, tHeight; uniform vec3 uFogCol, uDay; uniform float uHalf, uN; varying vec2 vUv; varying vec4 vCol; varying float vGlow, vFog; varying vec4 vWp;
         void main() {
           vec4 t = texture2D(tAtlas, vUv); float a = t.a * vCol.a;
+          if (vWp.w > 0.08) { vec2 g = ((vWp.xz + uHalf) / (2.0 * uHalf) * (uN - 1.0) + 0.5) / uN; if (all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) a *= clamp((vWp.y - texture2D(tHeight, g).r) / vWp.w, 0.0, 1.0); }
           if (a < 0.004) discard;
           vec3 c = vCol.rgb * t.r * mix(uDay, vec3(1.0), vGlow);
           c = mix(c, uFogCol, vFog * (1.0 - vGlow));
@@ -145,13 +150,13 @@ export class Particles {
     this.head = (i + 1) % this.max;
     d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; d[o + 3] = this.time + (p.delay ?? 0);
     d[o + 4] = p.vx ?? 0; d[o + 5] = p.vy ?? 0; d[o + 6] = p.vz ?? 0; d[o + 7] = p.life;
-    d[o + 8] = p.s0; d[o + 9] = p.s1 ?? p.s0; d[o + 10] = p.rot ?? R(0, TAU); d[o + 11] = p.vr ?? 0;
+    d[o + 8] = p.s0; d[o + 9] = p.s1 ?? p.s0; d[o + 10] = p.rot ?? (p.tile === 1 || p.tile === 2 ? R(-0.5, 0.5) : R(0, TAU)); d[o + 11] = p.vr ?? 0;
     const c = p.c, e = p.c2 ?? c;
     d[o + 12] = c[0]; d[o + 13] = c[1]; d[o + 14] = c[2]; d[o + 15] = p.a ?? 1;
     d[o + 16] = e[0]; d[o + 17] = e[1]; d[o + 18] = e[2]; d[o + 19] = p.a2 ?? 0;
     d[o + 20] = p.tile ?? 0; d[o + 21] = p.grav ?? 0; d[o + 22] = p.drag ?? 0; d[o + 23] = Math.min(0.999, p.glow ?? 0) + (p.mode ?? 0) * 2;
     if (this.from < 0) this.from = i;
-    this.to = i;
+    this.from = Math.min(this.from, i); this.to = Math.max(this.to, i);
     if (this.head === 0) this.wrapped = true;
   }
 
@@ -162,7 +167,6 @@ export class Particles {
     this.buf.clearUpdateRanges();
     if (this.wrapped) this.buf.addUpdateRange(0, this.data.length); else this.buf.addUpdateRange(this.from * STRIDE, (this.to - this.from + 1) * STRIDE);
     this.buf.needsUpdate = true;
-    this.from = this.to = -1; this.wrapped = false;
   }
 }
 
@@ -305,7 +309,7 @@ class WeatherFx {
 
 // ── Recetas ──────────────────────────────────────────────────────────────────
 
-const FIRE1 = lin('#ffd27a', 5.5), FIRE2 = lin('#ff5a14', 1.6), SMOKE1 = lin('#4a403a'), SMOKE2 = lin('#a59b90'), DUST = lin('#cdb58c'), SPARK = lin('#ffc861', 6), SPARK2 = lin('#ff5a1e', 2.4), WHITE = lin('#ffffff'), FOAM = lin('#e9f6fb');
+const FIRE1 = lin('#ffcf6a', 3.4), FIRE2 = lin('#f0440c', 1.25), SMOKE1 = lin('#7d6a5c'), SMOKE2 = lin('#d2c8bb'), DUST = lin('#cdb58c'), SPARK = lin('#ffc861', 6), SPARK2 = lin('#ff5a1e', 2.4), WHITE = lin('#ffffff'), FOAM = lin('#e9f6fb');
 /** Color de la tierra que salta, por tipo de suelo. */
 const SOIL: RGB[] = ['#8a6238', '#9a7444', '#8a5c38', '#dcbf88', '#96908a', '#f2f6fa', '#cfe6f2', '#5a4430', '#b39468', '#5a504e'].map((h) => lin(h));
 export const GAS: Record<string, [RGB, RGB]> = { veneno: [lin('#d6c62e'), lin('#8a9a2a')], sueno: [lin('#9fc0f0'), lin('#7a8fd0')], locura: [lin('#f0584a'), lin('#a82a3a')], cura: [lin('#8fe6a0'), lin('#e9f7d8')], fuego: [lin('#ff8a2a'), lin('#a83a1a')] };
@@ -356,16 +360,16 @@ export class Fx {
   explosion(x: number, y: number, z: number, r: number, surf: number, water: boolean): void {
     const P = this.parts, q = Math.sqrt(r);
     if (water) { this.splash(x, y, z, r * 0.9); this.light(x, y + 1, z, 60 * r, 0.3); this.shake(x, y, z, r * 0.16); return; }
-    P.add({ x, y: y + 0.4, z, s0: r * 1.3, s1: r * 2.4, life: 0.16, c: lin('#ffe7b0', 7), c2: lin('#ff9a3a', 3), a: 1, tile: 0, glow: 1 });
-    P.add({ x, y: y + 0.5, z, s0: r * 0.9, s1: r * 1.25, life: 0.11, c: lin('#fff6dc', 8), a: 1, a2: 0.4, tile: 6, glow: 1 });
+    P.add({ x, y: y + 0.4, z, s0: r * 0.9, s1: r * 1.6, life: 0.2, c: lin('#ffdf9a', 3.2), c2: lin('#ff8a2a', 1.6), a: 0.9, tile: 0, glow: 1 });
+    P.add({ x, y: y + 0.5, z, s0: r * 0.7, s1: r * 1.05, life: 0.12, c: lin('#fff6dc', 8), a: 1, a2: 0.4, tile: 6, glow: 1 });
     P.add({ x, y: y + 0.12, z, s0: r * 0.3, s1: r * 1.75, life: 0.42, c: lin('#fff0d0', 1.3), a: 0.75, tile: 5, mode: 2, glow: 0.7, rot: 0 });
     for (let i = this.n(9 + r * 2.4); i--;) {
       const a = R(0, TAU), e = R(0.1, 1.45), v = R(1.5, 4.6) * q, c = Math.cos(e);
-      P.add({ x: x + Math.cos(a) * c * r * 0.2, y: y + 0.25, z: z + Math.sin(a) * c * r * 0.2, vx: Math.cos(a) * c * v, vy: Math.sin(e) * v * 1.1, vz: Math.sin(a) * c * v, s0: r * R(0.16, 0.26), s1: r * R(0.3, 0.46), life: R(0.28, 0.58), c: FIRE1, c2: FIRE2, a: 1, a2: 0, tile: VRNG.chance(0.5) ? 1 : 2, glow: 0.72, drag: 3.4, vr: R(-2, 2) });
+      P.add({ x: x + Math.cos(a) * c * r * 0.2, y: y + 0.25, z: z + Math.sin(a) * c * r * 0.2, vx: Math.cos(a) * c * v, vy: Math.sin(e) * v * 1.1, vz: Math.sin(a) * c * v, s0: r * R(0.18, 0.28), s1: r * R(0.34, 0.5), life: R(0.38, 0.78), c: FIRE1, c2: FIRE2, a: 1, a2: 0, tile: VRNG.chance(0.5) ? 1 : 2, glow: 0.45, drag: 3.4, vr: R(-0.8, 0.8) });
     }
     for (let i = this.n(8 + r * 2); i--;) {
       const a = R(0, TAU), v = R(0.5, 2.4) * q;
-      this.puff(x + Math.cos(a) * r * 0.25, y + R(0.2, r * 0.45), z + Math.sin(a) * r * 0.25, r * R(0.42, 0.68), R(1.2, 2.5), SMOKE1, SMOKE2, 0.86, [Math.cos(a) * v, R(1.2, 3.6) * q * 0.7, Math.sin(a) * v], 1.9, -0.9, R(0.04, 0.2));
+      this.puff(x + Math.cos(a) * r * 0.25, y + R(0.2, r * 0.45), z + Math.sin(a) * r * 0.25, r * R(0.4, 0.64), R(1.1, 2.3), SMOKE1, SMOKE2, 0.8, [Math.cos(a) * v, R(1.2, 3.6) * q * 0.7, Math.sin(a) * v], 1.9, -0.9, R(0.14, 0.4));
     }
     const soil = SOIL[surf] ?? SOIL[0]!;
     for (let i = this.n(12); i--;) { const a = (i / 12) * TAU + R(-0.2, 0.2), v = R(3.4, 5.6) * q; this.puff(x + Math.cos(a) * r * 0.3, y + 0.15, z + Math.sin(a) * r * 0.3, r * R(0.2, 0.34), R(0.7, 1.3), soil, DUST, 0.62, [Math.cos(a) * v, R(0.2, 0.9), Math.sin(a) * v], 3.6, -0.15); }
@@ -385,15 +389,15 @@ export class Fx {
 
   fire(x: number, y: number, z: number, r: number): void {
     const P = this.parts;
-    P.add({ x, y: y + 0.4, z, s0: r, s1: r * 1.8, life: 0.18, c: lin('#ffb45a', 5), a: 1, tile: 0, glow: 1 });
-    for (let i = this.n(18 + r * 4); i--;) { const a = R(0, TAU), d = Math.sqrt(R(0, 1)) * r * 0.75; this.flame(x + Math.cos(a) * d, y + 0.05, z + Math.sin(a) * d, R(0.3, 0.6), R(0, 0.7)); }
+    P.add({ x, y: y + 0.4, z, s0: r * 0.7, s1: r * 1.3, life: 0.22, c: lin('#ff9a3a', 2.2), a: 0.9, tile: 0, glow: 1 });
+    for (let i = this.n(30 + r * 8); i--;) { const a = R(0, TAU), d = Math.sqrt(R(0, 1)) * r * 0.75; this.flame(x + Math.cos(a) * d, y + 0.05, z + Math.sin(a) * d, R(0.36, 0.78), R(0, 1.1)); }
     for (let i = this.n(7); i--;) { const a = R(0, TAU); this.puff(x + Math.cos(a) * r * 0.4, y + 0.7, z + Math.sin(a) * r * 0.4, r * R(0.3, 0.5), R(1.2, 2.2), SMOKE1, SMOKE2, 0.7, [0, R(1.5, 3), 0], 1.2, -0.8, R(0.1, 0.5)); }
     for (let i = this.n(10); i--;) { const a = R(0, TAU), v = R(2, 6); P.add({ x, y: y + 0.3, z, vx: Math.cos(a) * v, vy: R(3, 7), vz: Math.sin(a) * v, s0: 0.05, life: R(0.5, 1.1), c: SPARK, c2: SPARK2, a: 1, tile: 4, grav: 11, mode: 1, glow: 1 }); }
     this.light(x, y + 1, z, 60 * r, 0.7, '#ff8a3a'); this.shake(x, y, z, r * 0.1);
   }
 
   flame(x: number, y: number, z: number, s: number, delay = 0): void {
-    this.parts.add({ x, y: y + s * 0.5, z, vx: R(-0.25, 0.25), vy: R(0.9, 2), vz: R(-0.25, 0.25), s0: s, s1: s * 0.3, life: R(0.35, 0.75), delay, c: lin('#ffc04a', 3.6), c2: lin('#ff3c0a', 1.6), a: 0.95, a2: 0.2, tile: 3, glow: 0.85, rot: R(-0.25, 0.25), drag: 0.8 });
+    this.parts.add({ x, y: y + s * 0.5, z, vx: R(-0.25, 0.25), vy: R(0.9, 2), vz: R(-0.25, 0.25), s0: s, s1: s * 0.3, life: R(0.35, 0.75), delay, c: lin('#ffb52e', 2.1), c2: lin('#f2380a', 1.2), a: 1, a2: 0.25, tile: 3, glow: 0.3, rot: R(-0.25, 0.25), drag: 0.8 });
   }
 
   shock(x: number, y: number, z: number, r: number): void {
@@ -408,7 +412,7 @@ export class Fx {
     for (let i = this.n(14 * big); i--;) { const a = R(0, TAU), v = R(0.8, 3.4); this.puff(x, y + 0.3, z, R(0.4, 0.75) * big, R(0.4, 0.9), lin('#ffd9d2'), lin('#ffb0a4'), 0.95, [Math.cos(a) * v, R(0.5, 3), Math.sin(a) * v], 3, -0.4); }
     this.parts.add({ x, y: y + 0.4, z, s0: 1.2 * big, s1: 1.9 * big, life: 0.16, c: lin('#fff0dc', 3), a: 1, a2: 0.3, tile: 6, glow: 0.8 });
     const bits = ['chorizo', 'chorizo', 'chorizo', 'jamon', 'hueso', 'chorizo', 'jamon', 'chorizo'];
-    for (const m of bits.slice(0, Math.round(bits.length * Math.min(1, big)))) { const a = R(0, TAU), v = R(1.4, 4.6); this.debris.add(m, x, y + 0.5, z, Math.cos(a) * v, R(4.5, 9), Math.sin(a) * v, R(0.9, 1.25), R(3.5, 5)); }
+    for (const m of bits.slice(0, Math.round(bits.length * Math.min(1, big)))) { const a = R(0, TAU), v = R(1.4, 4.6); this.debris.add(m, x, y + 0.5, z, Math.cos(a) * v, R(4.5, 9), Math.sin(a) * v, R(1.35, 1.8), R(3.5, 5)); }
     if (!hatless) this.debris.add('casco', x, y + 0.9, z, R(-1.4, 1.4), R(8, 10), R(-1.4, 1.4), 1, 4.5);
     for (let i = this.n(12); i--;) { const a = R(0, TAU), v = R(1, 4); this.parts.add({ x, y: y + 0.5, z, vx: Math.cos(a) * v, vy: R(3, 7), vz: Math.sin(a) * v, s0: R(0.05, 0.1), life: R(0.7, 1.3), c: lin(VRNG.pick(['#d8483a', '#f2a59a', '#f6e2c8', '#b5392a'])), a: 1, a2: 1, tile: 8, grav: 15, vr: R(-10, 10) }); }
     this.shake(x, y, z, 0.35 * big);

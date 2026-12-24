@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BIOMES, type BiomeId } from '../data/biomes';
 import { PROPS, type PropId } from '../data/props';
-import { decodeMap, generateMap } from '../maps/generator';
+import { decodeMap, generateMap, randomSettings } from '../maps/generator';
 import { Battle } from '../sim/battle';
 import { GrassView } from '../render/grass';
 import { G_UNI, type QualityId } from '../render/gfx';
@@ -18,8 +18,10 @@ import { makeRig } from '../render/pig/rig';
 import { propModel, variants } from '../render/propModels';
 import { PropsView } from '../render/propsView';
 import { Stage } from '../render/stage';
+import { Session } from '../game/session';
+import { Rng } from '../core/rng';
 import { VehicleView, vehicleParts } from '../render/vehicleView';
-import type { Vehicle, VehicleKind } from '../sim/types';
+import type { Vehicle, VehicleKind, Weather } from '../sim/types';
 import { TerrainView } from '../render/terrainView';
 import { WaterView } from '../render/waterView';
 
@@ -70,7 +72,43 @@ function sheet(items: { name: string; make: () => THREE.Object3D }[], cols: numb
   });
 }
 
-if (q.has('vehiculos')) {
+if (q.has('batalla')) {
+  // Batalla entre dos IA: ?batalla=1&seed=&size=&biome=…&paso=<segundos que se adelantan>
+  const rng = new Rng(num('seed', 5));
+  const set = { ...randomSettings(rng), seed: num('seed', 5), size: num('size', 0), ...(q.has('biome') ? { biome: num('biome', 0) } : {}), ...(q.has('land') ? { land: num('land', 0) } : {}), ...(q.has('sky') ? { sky: num('sky', 0) } : {}), ...(q.has('build') ? { build: num('build', 1) } : {}), vehicles: num('veh', 0) === 1 };
+  const map = generateMap(set, 2);
+  if (q.has('clima')) map.weather = q.get('clima') as Weather;
+  const squads: ClassId[][] = [['artillero', 'recluta', 'zapador', 'francotirador', 'medico'], ['bombardero', 'asaltante', 'recluta', 'sanitario', 'dinamitero']];
+  const na = (q.get('n') ?? 'espana,britania').split(',') as NationId[];
+  const ses = new Session(stage, map, na.map((nation, i) => ({ nation, control: 'ia' as const, difficulty: 2 as const, side: i, pigs: squads[i % 2]!.slice(0, num('cerdos', 5)).map((cls) => ({ cls })) })), { seed: num('seed', 5), mode: 'supervivencia', turnTime: 45, crateRate: 0.5 });
+  const t0 = performance.now();
+  for (const m of ses.view.build()) void m;
+  console.log('montaje', (performance.now() - t0) | 0, 'ms');
+  (window as unknown as { ses: Session }).ses = ses;
+  const logs: string[] = [];
+  ses.hooks.on = (e) => { if (['turno', 'disparo', 'muere', 'fin'].includes(e.t)) logs.push(`${ses.b.time.toFixed(1)} ${e.t} ${'pig' in e ? ses.b.pigs[e.pig]!.name : ''} ${'weapon' in e ? e.weapon : ''}`); };
+  ses.b.events.length && ses.drain();
+  ses.view.rig.flyover({ x: 0, y: 0, z: 0 }, map.terrain.half, 4);
+  stage.adaptive = false;
+  // Adelanta la partida sin dibujar y luego enseña un momento concreto.
+  const until = num('paso', 0), fps = num('fps', 30), shots = (q.get('fotos') ?? '').split(',').filter(Boolean).map(Number);
+  const real = stage.render.bind(stage);
+  const W = window as unknown as { __shot: number; __next: () => Promise<void>; __logs: string[]; __until: (t: number) => Promise<void> };
+  W.__logs = logs;
+  W.__until = async (t) => { stage.render = () => { stage.time += 1 / fps; }; while (ses.b.time < t && ses.b.winner === null) ses.frame(1 / fps); stage.render = real; ses.frame(1 / fps); };
+  void shots;
+  // Avanza hasta que ocurra un suceso (`explosion`, `muere`…) y luego `d` segundos más.
+  (W as unknown as { __evt: (t: string, d: number, max?: number) => Promise<string> }).__evt = async (t, d, max = 400) => {
+    let hit = '';
+    const old = ses.hooks.on; ses.hooks.on = (e) => { old?.(e); if (!hit && e.t === t) hit = JSON.stringify(e); };
+    stage.render = () => { stage.time += 1 / fps; };
+    while (!hit && ses.b.time < max && ses.b.winner === null) ses.frame(1 / fps);
+    const end = ses.b.time + d; while (ses.b.time < end - 1 / fps) ses.frame(1 / fps);
+    ses.hooks.on = old; stage.render = real; ses.frame(1 / fps);
+    return `${ses.b.time.toFixed(1)} ${hit}`;
+  };
+  if (q.has('vivo')) { let last = performance.now(); const loop = (now: number): void => { ses.frame((now - last) / 1000); last = now; requestAnimationFrame(loop); }; requestAnimationFrame(loop); setTimeout(done, 500); } else { void W.__until(until).then(() => { done(); console.log('info', JSON.stringify(stage.renderer.info.render)); }); }
+} else if (q.has('vehiculos')) {
   const kinds: VehicleKind[] = ['tanque', 'anfibio', 'artilleria', 'nido'];
   sheet(kinds.map((kind) => ({ name: `${kind} · ${(['hull', 'turret', 'gun'] as const).reduce((n, k) => n + vehicleParts(kind)[k].index!.count / 3, 0)}`, make: () => {
     const v = { id: 0, kind, pos: { x: 0, y: 0, z: 0 }, yaw: 0, turret: 0.5, gun: 0.2, vel: 0, dead: q.has('roto'), wet: false } as Vehicle;
