@@ -75,6 +75,7 @@ export class Cameraman {
       case 'caja_cae': { const id = e.id; this.spot(() => b.crates.find((c) => c.id === id && !c.dead)?.pos ?? null, 11, 3, 5.8, 0.24, 0.12); break; }
       case 'caja_suelo': if (this.prio === 3) this.hold = Math.min(this.hold, 0.7); break;
       case 'refuerzo': { const id = e.pig; if (b.turn > 0) this.spot(() => view.posOf(id), 11, 3, 5.5, 0.24, 0.12); break; }
+      case 'paracaidas': { const id = e.pig; this.hold = 0; this.spot(() => view.posOf(id), 10, 5, 6, 0.2, 0.14); break; }
       case 'avion': {
         if (this.locked || e.kind === 'estampida' || e.kind === 'traslado') break;
         const y = Math.max(b.terrain.groundAt(e.x, e.z), b.terrain.water);

@@ -23,6 +23,8 @@ export class Session {
   /** Velocidad de la partida: 1 normal, 3 avance rápido. */
   speed = 1;
   paused = false;
+  /** La imagen sigue viva pero la partida espera (presentación). */
+  hold = false;
   hooks: SessionHooks = {};
   /** Cámara lenta para los momentos gloriosos. */
   slow = 0;
@@ -57,7 +59,7 @@ export class Session {
     dt = Math.min(dt, 0.1);
     let rate = this.paused ? 0 : this.speed;
     if (this.slow > 0) { this.slow -= dt; rate *= 0.35; }
-    this.acc += dt * rate;
+    if (!this.hold) this.acc += dt * rate;
     let n = 0;
     while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
     if (n >= 14) this.acc = 0;

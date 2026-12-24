@@ -292,7 +292,7 @@ export class CameraRig {
     const a0 = dirToYaw(focus.x || 0.01, focus.z || 0.01) + 2.2, w = this.b.terrain.water;
     this.go({
       k: 'cine', f: (t, p, look) => {
-        const u = smoothstep(0, secs, t), a = a0 + u * 1.9, r = lerp(half * 1.15, half * 0.52, u), h = lerp(half * 0.62, half * 0.26 + 5, u);
+        const u = smoothstep(0, secs, t), a = a0 + u * 1.9 + Math.max(0, t - secs * 0.6) * 0.035, r = lerp(half * 1.15, half * 0.52, u), h = lerp(half * 0.62, half * 0.26 + 5, u);
         p.set(Math.sin(a) * r, w + h + 3, Math.cos(a) * r);
         look.set(focus.x * u * 0.75, w + lerp(2, 1.5, u), focus.z * u * 0.75);
         return lerp(50, 56, u);

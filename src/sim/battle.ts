@@ -305,7 +305,7 @@ export class Battle {
         this.aimPitch = intent.pitch;
         const acts = Math.abs(intent.mx) + Math.abs(intent.mz) > 0.05 || intent.jump || (intent.fire && !this.fireHeld);
         if (acts) this.moved = this.moved || Math.abs(intent.mx) + Math.abs(intent.mz) > 0.05 || intent.jump;
-        if (!this.clockOn && (acts || this.phaseT > 6 || this.activeTeam!.control === 'ia')) this.clockOn = true;
+        if (!this.clockOn && (acts || this.phaseT > (this.opt.grace ?? 6) || this.activeTeam!.control === 'ia')) this.clockOn = true;
         if (this.clockOn && !this.charging) this.clock -= DT;
         handleFire(this, p, intent);
         if (this.phase !== 'control') return null;
@@ -320,7 +320,7 @@ export class Battle {
       }
 
       case 'vuelo':
-        if (!this.projectiles.some((q) => !q.dead && q.main && !q.rest) && !this.busy && this.phaseT > 0.35) this.beginRetreat(4);
+        if (!this.projectiles.some((q) => !q.dead && q.main && !q.rest) && !this.busy && this.phaseT > 0.35) this.beginRetreat(5);
         else if (this.phaseT > 16) this.beginRetreat(3);
         return null;
 

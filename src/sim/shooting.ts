@@ -230,7 +230,7 @@ const front = (p: Pig, q: { x: number; y: number; z: number }, range: number, ar
 /** Se llama en cada paso mientras dura la acción. */
 export function finishSeq(b: Battle): void {
   const q = b.seq;
-  if (!q) { b.beginRetreat(4); return; }
+  if (!q) { b.beginRetreat(5); return; }
   const p = b.pigs[q.pig]!;
   if (p.dead || p.dying) { b.seq = null; b.setPhase('resolver'); return; }
   const u = weapon(q.weapon).use;
@@ -251,7 +251,7 @@ export function finishSeq(b: Battle): void {
       }
       if (q.shots >= rounds && q.t > q.next + 0.12) {
         if (!q.tally.size && !u.heal) b.emit({ t: 'voz', pig: p.id, cat: 'fallo' });
-        end(4);
+        end(5);
       }
       return;
     }
@@ -264,12 +264,12 @@ export function finishSeq(b: Battle): void {
         q.next += u.interval;
         flame(b, p, q.weapon, u, q.tally);
       }
-      if (q.shots >= u.flames && q.t > q.next + 0.2) end(4);
+      if (q.shots >= u.flames && q.t > q.next + 0.2) end(5);
       return;
     }
     case 'melee':
       if (!q.done && q.t > 0.24) { q.done = true; melee(b, p, q.weapon, u); }
-      if (q.t > 0.62) end(4);
+      if (q.t > 0.62) end(5);
       return;
     case 'place':
       if (!q.done && q.t > 0.32) { q.done = true; place(b, p, u.item); }
@@ -277,7 +277,7 @@ export function finishSeq(b: Battle): void {
       return;
     case 'touch':
       if (!q.done && q.t > 0.3) { q.done = true; touch(b, p, u); }
-      if (q.t > 0.55) end(4);
+      if (q.t > 0.55) end(5);
       return;
     case 'dig': {
       if (!q.done && q.t > 0.3) {
@@ -290,7 +290,7 @@ export function finishSeq(b: Battle): void {
           for (const m of b.mines) if (!m.dead && dist2(m.pos.x, m.pos.z, x, z) < 1.2) b.trigMine(m, 0.3);
         }
       }
-      if (q.t > 0.6) end(4);
+      if (q.t > 0.6) end(5);
       return;
     }
     case 'self': {
@@ -310,12 +310,12 @@ export function finishSeq(b: Battle): void {
         }
       }
       if (q.t > at + 0.45) {
-        if (u.effect === 'camuflaje') { b.seq = null; b.setPhase('resolver'); } else end(4);
+        if (u.effect === 'camuflaje') { b.seq = null; b.setPhase('resolver'); } else end(5);
       }
       return;
     }
     default:
-      end(4);
+      end(5);
   }
 }
 

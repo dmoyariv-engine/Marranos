@@ -150,6 +150,11 @@ export class Sky {
     scene.fog = this.fog;
   }
 
+  dispose(scene: THREE.Scene): void {
+    scene.remove(this.mesh, this.sun, this.hemi);
+    this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.sun.dispose(); this.envRt?.dispose();
+  }
+
   set(name: string, overVoid: boolean): void {
     const d = SKIES[name] ?? SKIES.manana!;
     this.def = d;

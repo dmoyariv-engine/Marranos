@@ -1,8 +1,8 @@
-import { angleDiff, clamp, damp, TAU } from '../core/math';
+import { angleDiff, clamp, damp } from '../core/math';
 import { CLASSES } from '../data/classes';
 import { COMIC, speech } from '../data/lines';
 import { NATIONS } from '../data/nations';
-import { INF, weapon, type WeaponCat, type WeaponId } from '../data/weapons';
+import { weapon } from '../data/weapons';
 import type { Device, Input } from '../game/input';
 import type { Session } from '../game/session';
 import { settings } from '../game/settings';
@@ -13,9 +13,8 @@ import { nearVehicle, VEHICLES } from '../sim/vehicles';
 import { badge, glyphSvg, insignia } from './badges';
 import { clear, h, icon, sausage } from './dom';
 import { Radar } from './radar';
+import { ammoText, CAT_NAME } from './weaponInfo';
 
-export const CAT_NAME: Record<WeaponCat, string> = { cuerpo: 'Cuerpo a cuerpo', fuego: 'Armas de fuego', lanzable: 'Lanzables', pesada: 'Pesadas', trampa: 'Trampas', aire: 'Apoyo aéreo', apoyo: 'Intendencia', obus: 'Obuses' };
-export const CATS: WeaponCat[] = ['cuerpo', 'fuego', 'lanzable', 'pesada', 'trampa', 'aire', 'apoyo', 'obus'];
 const SPEAKERS: Record<string, { name: string; nation: 'espana' | 'lobos'; cls: 'heroe' | 'comando' | 'jefe' | 'recluta'; seed: number }> = {
   cochinillo: { name: 'General Cochinillo', nation: 'espana', cls: 'heroe', seed: 5 }, morcon: { name: 'Sargento Morcón', nation: 'espana', cls: 'comando', seed: 2 }, lobo: { name: 'Lobo Feroz, S. A.', nation: 'lobos', cls: 'jefe', seed: 1 },
 };
@@ -108,6 +107,12 @@ export class Hud {
     const el = h('div', { class: 'bocadillo' }, h('div', null, text));
     this.world.append(el);
     this.bubbles.set(p.id, { el, x: 0, y: 0, z: 0, t: 0, pig: p.id, life: 1.5 + text.length * 0.045 });
+  }
+
+  /** Aviso breve en el centro. */
+  toast(text: string): void {
+    this.root.querySelector('.aviso')?.remove();
+    const el = h('div', { class: 'aviso', role: 'status' }, text); this.root.append(el); setTimeout(() => el.remove(), 2100);
   }
 
   /** Mensaje del mando: esperan su turno en cola. */
@@ -233,7 +238,7 @@ export class Hud {
     const n = b.ammo(p!, id), ok = b.usable(p!, id), sig = `${id}/${n}/${ok}/${this.input.device}`;
     if (sig === g.sig) return;
     g.sig = sig; const d = weapon(id);
-    g.img.src = this.studio.weapon(id); g.name.textContent = d.name; g.ammo.textContent = n === INF ? '∞' : `×${n}`;
+    g.img.src = this.studio.weapon(id); g.name.textContent = d.name; g.ammo.textContent = ammoText(n);
     g.info.textContent = !ok ? (d.free ? 'Ya la has usado este turno' : 'Ya has atacado') : d.free ? 'No gasta el ataque' : d.use.kind === 'strike' || d.use.kind === 'warp' ? 'Elige el sitio en el mapa' : chargeable(id) ? 'Mantén y suelta' : CAT_NAME[d.cat];
     g.root.classList.toggle('gastada', !ok);
   }
@@ -339,5 +344,3 @@ export class Hud {
 
   dispose(): void { this.root.remove(); this.input.onStick = () => undefined; }
 }
-void TAU;
-export type { WeaponId };

@@ -318,5 +318,7 @@ export interface BattleOptions {
   maxRounds?: number;
   scoreToWin?: number;
   bigHeads?: boolean;
+  /** Segundos que espera el reloj a que el jugador haga algo. */
+  grace?: number;
   fallDamage?: boolean;
 }

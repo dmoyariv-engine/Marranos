@@ -8,9 +8,9 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 1.7, 0.12, 900);
-  readonly sky: Sky;
-  readonly post: Post;
-  readonly q: Quality;
+  sky: Sky;
+  post: Post;
+  q: Quality;
   time = 0;
   private scale = 1;
   private slow = 0;
@@ -32,6 +32,16 @@ export class Stage {
     this.sky.addTo(this.scene);
     this.post = new Post(this.renderer, this.q.msaa);
     this.resize();
+  }
+
+  /** Cambia la calidad entre batalla y batalla. */
+  setQuality(id: QualityId): void {
+    if (this.q.id === id) return;
+    this.q = QUALITY[id];
+    this.sky.dispose(this.scene); this.post.dispose();
+    this.sky = new Sky(this.q.shadow, this.q.far); this.sky.addTo(this.scene);
+    this.post = new Post(this.renderer, this.q.msaa);
+    this.scale = 1; this.resize();
   }
 
   setSky(name: string, overVoid: boolean): void {

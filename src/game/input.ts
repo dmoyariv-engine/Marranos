@@ -1,4 +1,5 @@
 import { clamp } from '../core/math';
+import { moveFocus } from '../ui/focus';
 import { settings } from './settings';
 
 export type Action =
@@ -35,13 +36,16 @@ export class Input {
 
   private readonly keys = new Set<string>();
   private lx = 0; private ly = 0;
-  private lockRefused = false; private wantUnlock = false;
+  private lockRefused = false; private wantUnlock = false; private lockFails = 0;
   private mouseFire = false; private padFire = false; private padAim = false; private mouseAim = false; private readonly pad = { x: 0, y: 0, lx: 0, ly: 0, jump: false };
   private readonly was = new Map<number, boolean>();
   private readonly touch = { x: 0, y: 0, fire: false, jump: false, aim: false };
   private stick: { id: number; x: number; y: number } | null = null; private drag: { id: number; x: number; y: number } | null = null;
   private inside = false; private wheelAcc = 0;
   onStick: (on: boolean, x: number, y: number, dx: number, dy: number) => void = () => undefined;
+  /** Menús abiertos, el de encima el último: flechas y mando mueven el foco por ellos. */
+  private readonly menus: { root: HTMLElement; back: () => void }[] = [];
+  private navT = 0;
 
   constructor(private readonly canvas: HTMLElement) {
     addEventListener('keydown', (e) => this.key(e, true));
@@ -55,9 +59,16 @@ export class Input {
     addEventListener('pointercancel', (e) => this.up(e));
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); const d = Math.sign(e.deltaY); if (this.onWheel?.(e.deltaY)) return; if (!this.active) return; this.wheelAcc += Math.abs(e.deltaY); if (this.wheelAcc > 36) { this.wheelAcc = 0; this.onAction(d > 0 ? 'arma+' : 'arma-'); } }, { passive: false });
     document.addEventListener('mouseleave', () => { this.inside = false; });
-    document.addEventListener('pointerlockchange', () => { if (!this.locked && !this.wantUnlock && this.active) this.onAction('pausa'); this.wantUnlock = false; });
-    document.addEventListener('pointerlockerror', () => { this.lockRefused = true; });
+    document.addEventListener('pointerlockchange', () => { if (this.locked) this.lockFails = 0; else if (!this.wantUnlock && this.active) this.onAction('pausa'); this.wantUnlock = false; });
+    document.addEventListener('pointerlockerror', () => this.failed());
   }
+
+  /** Abre un menú: a partir de aquí el teclado y el mando son suyos. Devuelve cómo cerrarlo. */
+  menu(root: HTMLElement, back: () => void): () => void {
+    const m = { root, back }; this.menus.push(m); this.reset(); this.unlock();
+    return () => { const i = this.menus.indexOf(m); if (i >= 0) this.menus.splice(i, 1); };
+  }
+  get inMenu(): boolean { return this.menus.length > 0; }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
   private use(d: Device): void { if (d !== this.device) { this.device = d; this.onDevice(d); } }
@@ -67,20 +78,38 @@ export class Input {
     Object.assign(this.touch, { x: 0, y: 0, fire: false, jump: false, aim: false }); this.stick = this.drag = null; this.onStick(false, 0, 0, 0, 0);
   }
 
+  /** Una negativa suelta es normal (justo después de Esc); dos seguidas es que aquí no se puede. */
+  private failT = 0;
+  private failed(err?: unknown): void {
+    const now = performance.now(); if (now - this.failT < 60) return;
+    this.failT = now;
+    if (++this.lockFails >= 2 || /sandbox|permission|document|supported/i.test(String((err as Error | undefined)?.message ?? ''))) this.lockRefused = true;
+  }
+  /** El navegador no deja capturar el ratón: se juega con el cursor a la vista. */
+  get loose(): boolean { return this.lockRefused; }
+
   /** Pide el ratón; si el navegador no deja, se sigue jugando con el cursor a la vista. */
   lock(): void {
     if (this.locked || this.lockRefused || this.device === 'tactil') return;
     try {
       const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-      r?.catch?.(() => { this.lockRefused = true; });
-    } catch { this.lockRefused = true; }
+      r?.catch?.((e: unknown) => this.failed(e));
+    } catch (e) { this.failed(e); }
   }
   unlock(): void { if (this.locked) { this.wantUnlock = true; document.exitPointerLock(); } }
 
   private key(e: KeyboardEvent, on: boolean): void {
-    const el = e.target as HTMLElement | null;
-    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    const el = e.target as HTMLElement | null, m = this.menus[this.menus.length - 1], typing = !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (m && on) {
+      if (e.code === 'Escape' || (e.code === 'KeyP' && !typing)) { e.preventDefault(); m.back(); return; }
+      const range = el instanceof HTMLInputElement && el.type === 'range', text = typing && !range && !(el instanceof HTMLInputElement && el.type === 'checkbox');
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+      if (d && !(range && d[0]) && !(text && (d[0] || el instanceof HTMLTextAreaElement))) { e.preventDefault(); moveFocus(m.root, d[0]!, d[1]!); }
+      if (!typing && e.code === 'KeyQ') m.back();
+      return;
+    }
+    if (typing) return;
     if (this.active && (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Enter')) e.preventDefault();
     if (on) {
       if (e.repeat) return;
@@ -172,6 +201,8 @@ export class Input {
   private gamepad(dt: number): void {
     const g = typeof navigator.getGamepads === 'function' ? [...navigator.getGamepads()].find((p) => p?.connected) : null, P = this.pad;
     if (!g) { P.x = P.y = 0; P.jump = this.padFire = this.padAim = false; return; }
+    const m = this.menus[this.menus.length - 1];
+    if (m) { this.padMenu(g, m, dt); return; }
     const dead = (v: number): number => (Math.abs(v) < 0.16 ? 0 : Math.sign(v) * (Math.abs(v) - 0.16) / 0.84);
     P.x = dead(g.axes[0] ?? 0); P.y = -dead(g.axes[1] ?? 0);
     const cx = dead(g.axes[2] ?? 0), cy = dead(g.axes[3] ?? 0);
@@ -179,6 +210,20 @@ export class Input {
     // Curva suave: fino cerca del centro.
     this.lx += cx * Math.abs(cx) * 1250 * dt; this.ly += cy * Math.abs(cy) * 760 * dt;
     P.jump = g.buttons[0]?.pressed ?? false; this.padFire = (g.buttons[7]?.value ?? 0) > 0.35; this.padAim = (g.buttons[6]?.value ?? 0) > 0.35;
-    g.buttons.forEach((b, i) => { const w = this.was.get(i) ?? false; if (b.pressed && !w) { if (i === 0) this.onAction('aceptar'); const a = PAD[i]; if (a) this.onAction(a); } this.was.set(i, b.pressed); });
+    this.edges(g, (i) => { if (i === 0) this.onAction('aceptar'); const a = PAD[i]; if (a) this.onAction(a); });
+  }
+
+  private edges(g: Gamepad, f: (i: number) => void): void { g.buttons.forEach((b, i) => { const w = this.was.get(i) ?? false; if (b.pressed && !w) f(i); this.was.set(i, b.pressed); }); }
+
+  /** Mando dentro de un menú: cruceta o palanca mueven, A pulsa y B vuelve. */
+  private padMenu(g: Gamepad, m: { root: HTMLElement; back: () => void }, dt: number): void {
+    const P = this.pad; P.x = P.y = 0; P.jump = this.padFire = this.padAim = false;
+    const ax = (g.axes[0] ?? 0) + (g.buttons[15]?.pressed ? 1 : 0) - (g.buttons[14]?.pressed ? 1 : 0), ay = (g.axes[1] ?? 0) + (g.buttons[13]?.pressed ? 1 : 0) - (g.buttons[12]?.pressed ? 1 : 0);
+    this.navT -= dt;
+    if (Math.hypot(ax, ay) > 0.6) {
+      this.use('mando');
+      if (this.navT <= 0) { this.navT = 0.22; const h = Math.abs(ax) > Math.abs(ay), el = document.activeElement; if (h && el instanceof HTMLInputElement && el.type === 'range') { if (ax > 0) el.stepUp(); else el.stepDown(); el.dispatchEvent(new Event('input', { bubbles: true })); } else moveFocus(m.root, h ? Math.sign(ax) : 0, h ? 0 : Math.sign(ay)); }
+    } else this.navT = 0;
+    this.edges(g, (i) => { this.use('mando'); if (i === 0) (document.activeElement as HTMLElement | null)?.click(); if (i === 1 || i === 9) m.back(); });
   }
 }
