@@ -3,6 +3,7 @@ import { BIOMES, type BiomeId } from '../data/biomes';
 import { CLASSES } from '../data/classes';
 import { NATIONS } from '../data/nations';
 import type { Battle } from '../sim/battle';
+import type { Mark } from '../sim/director';
 import { GLYPH } from './badges';
 import { paintMap } from './mapPaint';
 
@@ -30,7 +31,7 @@ export class Radar {
   }
 
   /** `yaw` es hacia donde mira la cámara; `seen` decide qué enemigos se muestran. */
-  draw(dt: number, cx: number, cz: number, yaw: number, side: number, time: number): void {
+  draw(dt: number, marks: readonly Mark[], cx: number, cz: number, yaw: number, side: number, time: number): void {
     const { b, canvas } = this, t = b.terrain, g = canvas.getContext('2d')!, S = canvas.width, h = S / 2, k = h / this.range;
     this.wait -= dt;
     if (this.version < 0 || (this.version !== t.version && this.wait <= 0)) { this.paint(); this.wait = 0.8; }
@@ -57,6 +58,8 @@ export class Radar {
         g.scale(s, s); g.translate(-12, -12); g.lineWidth = 6; g.strokeStyle = p.captive ? '#fff' : '#2b1a1e'; g.lineJoin = 'round'; const q = this.paths.get(team.nation)!; g.stroke(q); g.fillStyle = n.ui; g.fill(q);
       });
     }
+    // Objetivos de la misión.
+    for (const m of marks) if (m.kind !== 'llegar') mark(m.x, m.z, () => { g.fillStyle = m.kind === 'proteger' ? '#a8d86a' : m.kind === 'romper' || m.kind === 'eliminar' ? '#ff6a48' : '#ffd24a'; g.strokeStyle = '#2b1a1e'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, r = i % 2 ? 5.5 : 13; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.stroke(); g.fill(); });
     // Abanico de visión.
     g.setTransform(1, 0, 0, 1, h, h);
     const f = g.createRadialGradient(0, 0, 0, 0, 0, h * 0.95); f.addColorStop(0, 'rgba(255,250,235,.4)'); f.addColorStop(1, 'rgba(255,250,235,0)');

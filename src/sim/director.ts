@@ -10,7 +10,7 @@ export type ObjState = 'oculto' | 'activo' | 'hecho' | 'fallado';
 export type LiveObjective = Objective & { state: ObjState; have: number; need: number };
 
 /** Sitio que le importa a la misión: lo señalan el mapa, el visor y la IA. */
-export interface Mark { kind: 'romper' | 'proteger' | 'rescatar' | 'recoger' | 'llegar' | 'eliminar'; what: 'estructura' | 'vehiculo' | 'cerdo' | 'caja' | 'zona'; id: number; x: number; y: number; z: number; r: number }
+export interface Mark { kind: 'romper' | 'proteger' | 'rescatar' | 'recoger' | 'llegar' | 'eliminar'; what: 'estructura' | 'vehiculo' | 'cerdo' | 'caja' | 'zona'; id: number; x: number; y: number; z: number; r: number; label?: string }
 
 const LOOT = WEAPON_IDS.filter((w) => (weapon(w).crate ?? 0) > 0);
 
@@ -64,7 +64,7 @@ export class Director {
       else if (o.kind === 'rescatar') pigs('rescatar', (p) => p.captive && p.tag === o.tag);
       else if (o.kind === 'eliminar' && o.tag) pigs('eliminar', (p) => p.tag === o.tag && !p.hidden);
       else if (o.kind === 'recoger') { for (const c of b.crates) if (!c.dead && c.kind === 'objetivo') out.push({ kind: 'recoger', what: 'caja', id: c.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, r: 1 }); }
-      else if (o.kind === 'llegar') { const z = b.zones.find((q) => q.id === o.zone); if (z) out.push({ kind: 'llegar', what: 'zona', id: b.zones.indexOf(z), x: z.x, y: b.terrain.heightAt(z.x, z.z), z: z.z, r: z.r }); }
+      else if (o.kind === 'llegar') { const z = b.zones.find((q) => q.id === o.zone); if (z) out.push({ kind: 'llegar', what: 'zona', id: b.zones.indexOf(z), x: z.x, y: b.terrain.heightAt(z.x, z.z), z: z.z, r: z.r, label: z.label }); }
     }
     return out;
   }

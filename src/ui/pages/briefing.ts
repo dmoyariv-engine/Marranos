@@ -44,6 +44,7 @@ export function briefPage(app: App, war: War, m: MissionDef, picked?: number[], 
   const back = (): void => { app.sound.click('cierra'); war.map(m.region); }, i = MISSIONS.indexOf(m) + 1, got = [['Victoria', !!rec], ['Volver todos', !!rec?.clean], [m.challenge.text, !!rec?.challenge]] as const;
   const el = h('main', { class: 'pagina orden' }, pageHead(m.title, back, h('span', { class: 'cuenta chica' }, `Misión ${i}, ${REGIONS[m.region - 1]!.name}`)),
     note ? h('p', { class: 'baja', role: 'status' }, note) : null,
+    !note && !Object.keys(c.done).length && !app.feats.has('instruccion') ? h('div', { class: 'baja novato' }, h('img', { src: app.studio.pig('espana', 'comando', 2), alt: '', width: 58, height: 58 }), h('p', null, '¿Primera vez con el casco puesto? El sargento Morcón te enseña los mandos en cinco minutos.'), h('button', { class: 'btn peq mostaza', onclick: () => { app.sound.click('pulsa'); app.training(() => war.brief(m.id, [...chosen])); } }, 'Ir a la instrucción')) : null,
     h('div', { class: 'mesa' },
       h('section', { class: 'papelico' }, h('header', null, h('img', { src: app.studio.pig('espana', 'heroe', 5, { px: 200 }), alt: '', width: 96, height: 96 }), h('div', null, h('h2', null, 'Telegrama del general'), h('p', null, `Para ${c.squad}, en ${m.place}`))),
         h('div', { class: 'cable' }, ...m.brief.map((t) => h('p', null, fill(t, cast)))),

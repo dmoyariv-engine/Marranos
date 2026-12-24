@@ -72,7 +72,7 @@ export const PROPS = {
   fardo: def('Bala de paja', 14, 'paja', 0.8, [box(0.62, 0.62, 1.15)], { burns: true }),
   carro: def('Carro', 25, 'madera', 1.4, [box(1.15, 0.65, 1)], { burns: true }),
   pozo: def('Pozo', 80, 'piedra', 1, [cyl(0.8, 0.95)]),
-  espantapajaros: def('Espantapájaros', 8, 'paja', 0.5, [cyl(0.14, 1.7)], { burns: true }),
+  espantapajaros: def('Espantapájaros', 8, 'paja', 0.5, [cyl(0.3, 1.75)], { burns: true }),
   huerto: def('Huerto', 5, 'planta', 1.6, [box(1.5, 1.2, 0.35, { pass: true, shootThrough: true })], { burns: true }),
 
   // ── Edificios ────────────────────────────────────────────────────────────

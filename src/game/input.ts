@@ -4,12 +4,12 @@ import { settings } from './settings';
 
 export type Action =
   | 'arma+' | 'arma-' | 'menu' | 'mapa' | 'vehiculo' | 'cambia' | 'cambia-' | 'fin' | 'rapido' | 'pausa' | 'centrar' | 'aceptar' | 'cancelar' | 'ayuda'
-  | 'ranura1' | 'ranura2' | 'ranura3' | 'ranura4' | 'ranura5' | 'ranura6' | 'ranura7' | 'gira+' | 'gira-';
+  | 'ranura1' | 'ranura2' | 'ranura3' | 'ranura4' | 'ranura5' | 'ranura6' | 'ranura7' | 'gira+' | 'gira-' | 'siguiente';
 export type Device = 'raton' | 'mando' | 'tactil';
 
 const KEYS: Record<string, Action> = {
   KeyQ: 'menu', Tab: 'menu', KeyM: 'mapa', KeyV: 'mapa', KeyE: 'vehiculo', KeyC: 'cambia', KeyX: 'cambia-', KeyF: 'rapido', KeyR: 'centrar', KeyP: 'pausa', Escape: 'pausa',
-  Enter: 'fin', NumpadEnter: 'fin', KeyH: 'ayuda', Comma: 'gira-', Period: 'gira+',
+  Enter: 'fin', NumpadEnter: 'fin', KeyH: 'ayuda', Comma: 'gira-', Period: 'gira+', KeyN: 'siguiente',
   Digit1: 'ranura1', Digit2: 'ranura2', Digit3: 'ranura3', Digit4: 'ranura4', Digit5: 'ranura5', Digit6: 'ranura6', Digit7: 'ranura7',
 };
 /** Botones del mando estándar. */
@@ -20,7 +20,7 @@ export class Input {
   /** Movimiento respecto a la cámara: x a la derecha, y adelante. */
   readonly move = { x: 0, y: 0 };
   fire = false; jump = false; aim = false; slow = false;
-  device: Device = 'raton';
+  device: Device = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches ? 'tactil' : 'raton';
   /** Solo en batalla y con el turno del jugador se captura el ratón. */
   capture = false;
   /** El juego atiende a los controles de acción. */
@@ -40,7 +40,7 @@ export class Input {
   private mouseFire = false; private padFire = false; private padAim = false; private mouseAim = false; private readonly pad = { x: 0, y: 0, lx: 0, ly: 0, jump: false };
   private readonly was = new Map<number, boolean>();
   private readonly touch = { x: 0, y: 0, fire: false, jump: false, aim: false };
-  private stick: { id: number; x: number; y: number } | null = null; private drag: { id: number; x: number; y: number } | null = null;
+  private stick: { id: number; x: number; y: number } | null = null; private drag: { id: number; x: number; y: number; k: number } | null = null;
   private inside = false; private wheelAcc = 0;
   onStick: (on: boolean, x: number, y: number, dx: number, dy: number) => void = () => undefined;
   /** Menús abiertos, el de encima el último: flechas y mando mueven el foco por ellos. */
@@ -52,6 +52,8 @@ export class Input {
     addEventListener('keyup', (e) => this.key(e, false));
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.reset(); if (this.active) this.onAction('pausa'); } });
+    // Un toque en cualquier botón ya dice que se juega con el dedo.
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.use('tactil'); }, true);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     addEventListener('pointermove', (e) => this.moved(e));
@@ -152,14 +154,14 @@ export class Input {
   private touchDown(e: PointerEvent): void {
     this.place(e);
     this.onPoint('baja', this.cursor.x, this.cursor.y, 0);
-    if (e.clientX < innerWidth * 0.42 && !this.stick && this.capture) { this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; this.onStick(true, e.clientX, e.clientY, 0, 0); } else if (!this.drag) this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.clientX < innerWidth * 0.42 && !this.stick && this.capture) { this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; this.onStick(true, e.clientX, e.clientY, 0, 0); } else if (!this.drag) this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, k: 1.9 };
   }
   private touchMove(e: PointerEvent): void {
     if (this.stick?.id === e.pointerId) {
       let dx = (e.clientX - this.stick.x) / 52, dy = (e.clientY - this.stick.y) / 52; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       this.touch.x = dx; this.touch.y = -dy; this.onStick(true, this.stick.x, this.stick.y, dx, dy);
     } else if (this.drag?.id === e.pointerId) {
-      const k = 1.9; this.lx += (e.clientX - this.drag.x) * k; this.ly += (e.clientY - this.drag.y) * k; this.drag.x = e.clientX; this.drag.y = e.clientY;
+      const k = this.drag.k; this.lx += (e.clientX - this.drag.x) * k; this.ly += (e.clientY - this.drag.y) * k; this.drag.x = e.clientX; this.drag.y = e.clientY;
       this.place(e); this.onPoint('mueve', this.cursor.x, this.cursor.y, 0);
     }
   }
@@ -168,7 +170,12 @@ export class Input {
     if (this.drag?.id === e.pointerId) { this.drag = null; this.place(e); this.onPoint('sube', this.cursor.x, this.cursor.y, 0); }
   }
   /** Botones dibujados en la pantalla. */
-  hold(b: 'fire' | 'jump' | 'aim', on: boolean): void { this.touch[b] = on; }
+  hold(b: 'fire' | 'jump', on: boolean): void { this.touch[b] = on; }
+  /** Sin soltar el botón de atacar se puede afinar la puntería deslizando el dedo. */
+  fine(e: PointerEvent): void { this.drag ??= { id: e.pointerId, x: e.clientX, y: e.clientY, k: 0.95 }; }
+  /** Con el dedo, mirar de cerca se enciende y se apaga. */
+  get zoomed(): boolean { return this.touch.aim; }
+  set zoomed(v: boolean) { this.touch.aim = v; }
 
   // ── Cada fotograma ─────────────────────────────────────────────────────────
 

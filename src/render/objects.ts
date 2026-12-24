@@ -32,7 +32,7 @@ export class ObjectsView {
   private readonly planes: Plane[] = [];
   private readonly tombs: { mesh: THREE.Object3D; x: number; z: number; t: number; rot: number }[] = [];
   private shark: { g: THREE.Object3D; t: number; x: number; z: number; yaw: number } | null = null;
-  private readonly zones = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }>();
+  private readonly zones = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; at: string }>();
   /** Bandos que miran la pantalla: deciden qué minas se ven. */
   viewers = 1;
   zoneColor: (z: Zone) => string = () => '#ffd75a';
@@ -194,22 +194,33 @@ export class ObjectsView {
     // Zonas
     for (const z of b.zones) {
       let v = this.zones.get(z.id);
-      if (!v) { if (!z.show) continue; v = this.zoneMesh(z); this.zones.set(z.id, v); }
+      if (!v) { if (!z.show) continue; v = this.zoneMesh(); this.zones.set(z.id, v); }
       v.mesh.visible = z.show;
-      if (z.show) { v.mat.uniforms.uT!.value = time; v.mesh.position.y = b.terrain.heightAt(z.x, z.z) - 1.2; (v.mat.uniforms.uC!.value as THREE.Color).set(this.zoneColor(z)); }
+      if (!z.show) continue;
+      const at = `${z.x},${z.z},${b.terrain.version}`; if (v.at !== at) { v.at = at; this.drape(v.mesh, z); }
+      // Al llegar, la pared de luz se retira para no estorbar.
+      const p = b.activePig, k = p ? clamp((Math.hypot(p.pos.x - z.x, p.pos.z - z.z) - z.r) / 5, 0.12, 1) : 1;
+      v.mat.uniforms.uK!.value = damp(v.mat.uniforms.uK!.value as number, k, 4, dt);
+      v.mat.uniforms.uT!.value = time; (v.mat.uniforms.uC!.value as THREE.Color).set(this.zoneColor(z));
     }
   }
 
-  private zoneMesh(z: Zone): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
+  private zoneMesh(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; at: string } {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uT: { value: 0 }, uC: { value: new THREE.Color() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { uT: { value: 0 }, uK: { value: 1 }, uC: { value: new THREE.Color() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float uT; uniform vec3 uC; varying vec2 vU; void main() { float a = pow(1.0 - vU.y, 2.2) * 0.42; float s = smoothstep(0.42, 0.5, abs(fract(vU.x * 26.0 + vU.y * 1.5 - uT * 0.12) - 0.5) * 2.0 * 0.6); gl_FragColor = vec4(uC * a * (0.55 + 0.45 * s), 1.0); }',
+      fragmentShader: 'uniform float uT, uK; uniform vec3 uC; varying vec2 vU; void main() { float v = 1.0 - vU.y; float s = smoothstep(0.2, 0.3, abs(fract(vU.x * 26.0 + vU.y * 1.5 - uT * 0.12) - 0.5)); float up = fract(vU.y * 1.4 - uT * 0.35); float a = (pow(v, 1.7) * (0.26 + 0.2 * s) + smoothstep(0.1, 0.0, abs(up - 0.5)) * v * 0.16) * uK + smoothstep(0.075, 0.045, vU.y) * 0.8; gl_FragColor = vec4(uC * (1.0 + 0.25 * v), min(a, 0.95)); }',
     });
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(z.r, z.r, 5.2, 56, 1, true), mat);
-    mesh.position.set(z.x, 0, z.z); mesh.geometry.translate(0, 2.6, 0); mesh.renderOrder = 15;
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), mat);
+    mesh.renderOrder = 15; mesh.frustumCulled = false;
     this.group.add(mesh);
-    return { mesh, mat };
+    return { mesh, mat, at: '' };
+  }
+  /** Pega el cilindro de luz al suelo: el borde de abajo sigue el terreno. */
+  private drape(mesh: THREE.Mesh, z: Zone): void {
+    const t = this.b.terrain, p = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, u = mesh.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) { const a = u.getX(i) * TAU, x = z.x + Math.sin(a) * z.r, q = z.z + Math.cos(a) * z.r; p.setXYZ(i, x, Math.max(t.heightAt(x, q), t.water) + 0.03 + (u.getY(i) > 0.5 ? 3.1 : 0), q); }
+    p.needsUpdate = true;
   }
 
   /** Bombas con cuenta atrás, para enseñar los segundos. */

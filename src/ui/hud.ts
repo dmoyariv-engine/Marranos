@@ -7,6 +7,7 @@ import type { Device, Input } from '../game/input';
 import type { Session } from '../game/session';
 import { settings } from '../game/settings';
 import type { Studio } from '../render/studio';
+import type { Mark } from '../sim/director';
 import type { GameEvent, Pig, SpeechCat, Team } from '../sim/types';
 import { chargeable } from '../sim/shooting';
 import { nearVehicle, VEHICLES } from '../sim/vehicles';
@@ -14,15 +15,16 @@ import { badge, glyphSvg, insignia } from './badges';
 import { clear, h, icon, sausage } from './dom';
 import { Radar } from './radar';
 import { ammoText, CAT_NAME } from './weaponInfo';
+import { Waypoints } from './waypoints';
 
 const SPEAKERS: Record<string, { name: string; nation: 'espana' | 'lobos'; cls: 'heroe' | 'comando' | 'jefe' | 'recluta'; seed: number }> = {
   cochinillo: { name: 'General Cochinillo', nation: 'espana', cls: 'heroe', seed: 5 }, morcon: { name: 'Sargento Morcón', nation: 'espana', cls: 'comando', seed: 2 }, lobo: { name: 'Lobo Feroz, S. A.', nation: 'lobos', cls: 'jefe', seed: 1 },
 };
 
-interface Plate { root: HTMLElement; hp: HTMLElement; shown: number; seen: number; on: boolean }
+interface Plate { root: HTMLElement; hp: HTMLElement; shown: number; seen: number; on: boolean; x: number; y: number; d: number; s: number; half: number; up: number; bare: boolean }
 interface Float { el: HTMLElement; x: number; y: number; z: number; t: number; pig: number; life: number; key?: string }
 
-export interface HudHooks { menu: () => void; command: (a: 'cambia' | 'vehiculo' | 'fin' | 'mapa' | 'rapido' | 'arma+' | 'arma-' | 'lanza' | 'gira' | 'cancela') => void }
+export interface HudHooks { menu: () => void; command: (a: 'cambia' | 'vehiculo' | 'fin' | 'mapa' | 'pausa' | 'rapido' | 'arma+' | 'arma-' | 'lanza' | 'gira' | 'cancela') => void }
 
 /** Panel de combate. Solo toca la página cuando algo cambia. */
 export class Hud {
@@ -53,6 +55,9 @@ export class Hud {
   private sig = ''; private occl = 0; private readonly hidden = new Map<number, boolean>();
   /** Modo apuntar en el mapa. */
   mode: 'normal' | 'mapa' | 'blanco' = 'normal';
+  /** Sitios que se señalan además de los objetivos. */
+  extra: (() => Mark[]) | null = null;
+  private readonly pins = new Waypoints();
   onSpeech: ((p: Pig, text: string, cat: SpeechCat) => void) | null = null;
   onTelegram: ((who: string, text: string) => void) | null = null;
 
@@ -77,11 +82,11 @@ export class Hud {
     const ct = h('span'); this.cross = { root: h('div', { class: 'mira oculto' }, svg, ct), text: ct, svg };
     this.fast = h('div', { class: 'rapido oculto' }, h('button', { class: 'btn peq claro', onclick: () => this.hooks.command('rapido') }, icon('rapido'), 'Avance rápido'));
     this.stick = h('div', { class: 'palanca' }, this.knob);
-    const hold = (cls: string, ic: string, label: string, k: 'fire' | 'jump' | 'aim'): HTMLElement => h('button', { class: `redondo ${cls}`, 'aria-label': label, onpointerdown: (e: PointerEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); input.hold(k, true); }, onpointerup: () => input.hold(k, false), onpointercancel: () => input.hold(k, false) }, icon(ic));
+    const hold = (cls: string, ic: string, label: string, k: 'fire' | 'jump'): HTMLElement => h('button', { class: `redondo ${cls}`, 'aria-label': label, onpointerdown: (e: PointerEvent) => { e.preventDefault(); try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* el dedo ya se ha levantado */ } input.hold(k, true); if (k === 'fire') input.fine(e); }, onpointerup: () => input.hold(k, false), onpointercancel: () => input.hold(k, false) }, icon(ic));
     const tap = (cls: string, ic: string, label: string, c: Parameters<HudHooks['command']>[0]): HTMLElement => h('button', { class: `redondo ${cls}`, 'aria-label': label, onclick: () => this.hooks.command(c) }, icon(ic));
-    this.touch = h('div', { class: 'tactil oculto' }, this.stick, hold('fuego', 'mira', 'Atacar', 'fire'), hold('salta', 'salto', 'Saltar', 'jump'), hold('zum', 'mas', 'Apuntar de cerca', 'aim'), tap('coche', 'volante', 'Subir o bajar del vehículo', 'vehiculo'), tap('plano', 'mapa', 'Mapa', 'mapa'), tap('finaliza', 'bandera', 'Terminar el turno', 'fin'), tap('otro', 'cambio', 'Cambiar de marrano', 'cambia'));
-    this.root = h('div', { class: 'hud' }, this.world, h('div', { class: 'teles' }), this.cross.root, this.card.root, this.states, h('div', { class: 'centro' }, h('div', { class: 'viento', title: 'Viento' }, this.vane, this.windText), this.dial, h('div', { class: 'ronda' }, this.round, h('span', null, 'ronda'))), teams, this.goals, this.radarBox, this.power.root, this.gun.root, this.hints, this.fast, this.bar, this.touch);
-    input.onStick = (on, x, y, dx, dy) => { this.stick.classList.toggle('si', on); if (on) { const k = settings.uiScale; this.stick.style.left = `${x / k}px`; this.stick.style.top = `${y / k}px`; this.knob.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`; } };
+    this.touch = h('div', { class: 'tactil oculto' }, this.stick, hold('fuego', 'mira', 'Atacar', 'fire'), hold('salta', 'salto', 'Saltar', 'jump'), h('button', { class: 'redondo zum', 'aria-label': 'Mirar de cerca', onclick: () => { input.zoomed = !input.zoomed; } }, icon('mas')), tap('coche', 'volante', 'Subir o bajar del vehículo', 'vehiculo'), tap('para', 'pausa', 'Pausa', 'pausa'), tap('finaliza', 'bandera', 'Terminar el turno', 'fin'), tap('otro', 'cambio', 'Cambiar de marrano', 'cambia'));
+    this.root = h('div', { class: 'hud' }, this.world, h('div', { class: 'teles' }), this.pins.el, this.cross.root, this.card.root, this.states, h('div', { class: 'centro' }, h('div', { class: 'viento', title: 'Viento' }, this.vane, this.windText), this.dial, h('div', { class: 'ronda' }, this.round, h('span', null, 'ronda'))), teams, this.goals, this.radarBox, this.power.root, this.gun.root, this.hints, this.fast, this.bar, this.touch);
+    input.onStick = (on, x, y, dx, dy) => { this.stick.classList.toggle('si', on); const k = settings.uiScale; this.stick.style.left = on ? `${x / k}px` : ''; this.stick.style.top = on ? `${y / k}px` : ''; this.stick.style.bottom = on ? 'auto' : ''; this.knob.style.transform = on ? `translate(${dx * 38}px, ${dy * 38}px)` : ''; };
     this.device(input.device);
     this.scale();
   }
@@ -163,10 +168,12 @@ export class Hud {
   update(dt: number, aiming: boolean): void {
     const { b } = this.s, p = b.activePig, human = this.s.human;
     if (b.charging) this.peak = b.charge;
-    this.cardUpdate(p); this.clockUpdate(); this.teamsUpdate(); this.goalsUpdate(); this.gunUpdate(p, human); this.crossUpdate(p, human, aiming); this.hintsUpdate(p, human);
+    this.cardUpdate(p); this.clockUpdate(); this.teamsUpdate(); this.goalsUpdate(); this.gunUpdate(p, human); this.crossUpdate(p, human, aiming); this.hintsUpdate(p, human); this.touchUpdate(p, human);
     this.platesUpdate(dt); this.worldUpdate(dt); this.mailUpdate(dt);
     const f = p ? this.s.view.posOf(p.id) : this.s.view.rig.cam.position, me = b.teams.find((t) => t.control === 'humano')?.side ?? 0;
-    this.radar.draw(dt, f.x, f.z, this.camYaw(), human ? b.activeTeam!.side : me, this.s.stage.time);
+    const marks = [...b.director.marks(), ...(this.extra?.() ?? [])];
+    this.pins.update(dt, marks, this.s.view, f, settings.hints && human && !!p && (b.phase === 'control' || b.phase === 'retirada') && !b.charging && this.s.view.rig.scoped < 0.5, this.extra && this.mode === 'normal' ? 430 : 0, settings.uiScale, this.input.device === 'tactil');
+    this.radar.draw(dt, marks, f.x, f.z, this.camYaw(), human ? b.activeTeam!.side : me, this.s.stage.time);
     this.fast.classList.toggle('oculto', human || !p || b.phase === 'fin' || this.mode !== 'normal' || this.telegram !== null);
     this.fast.firstElementChild!.classList.toggle('mostaza', this.s.speed > 1);
     const sc = this.root.children[1] as HTMLElement; sc.classList.toggle('si', this.s.view.rig.scoped > 0.6);
@@ -276,6 +283,16 @@ export class Hud {
     for (const [k, t, big] of out) this.hints.append(h('div', { class: big ? 'gorda' : '' }, t, h('kbd', null, k)));
   }
 
+  private touchSig = '';
+  /** Con el dedo solo se enseñan los botones que sirven en ese momento. */
+  private touchUpdate(p: Pig | null, human: boolean): void {
+    if (this.input.device !== 'tactil') return;
+    const { b } = this.s, live = !!p && human && this.mode === 'normal' && (b.phase === 'control' || b.phase === 'retirada' || b.phase === 'inicio' || b.phase === 'accion' || b.phase === 'vuelo'), inside = live && p!.vehicle >= 0;
+    const on = { reposo: !live, 'hay-coche': inside || (live && !!nearVehicle(b, p!)), 'hay-otro': live && !b.charging && b.selectable().length > 1, dentro: inside, cerca: this.input.zoomed, corre: b.phase === 'retirada' }, sig = Object.values(on).join();
+    if (sig === this.touchSig) return;
+    this.touchSig = sig; for (const [k, v] of Object.entries(on)) this.touch.classList.toggle(k, v);
+  }
+
   /** Barra de instrucciones del mapa. */
   mapBar(kind: 'normal' | 'mapa' | 'blanco', weaponName = '', turns = false): void {
     this.mode = kind; this.bar.classList.toggle('oculto', kind === 'normal'); clear(this.bar); this.root.classList.toggle('enmapa', kind !== 'normal');
@@ -290,7 +307,7 @@ export class Hud {
     this.occl = (this.occl + 1) % Math.max(1, b.pigs.length * 3);
     for (const p of b.pigs) {
       let l = this.plates[p.id];
-      if (!l) { const hp = h('div', { class: 'v' }), t = b.teams[p.team]!, root = h('div', { class: 'placa', style: `--eq:${NATIONS[t.nation].ui}` }, h('div', null, h('div', { class: 'n' }, settings.glyphs ? glyphSvg(t.nation) : null, h('span', null, p.name)), hp)); this.world.append(root); l = { root, hp, shown: p.hp, seen: 0, on: true }; this.plates[p.id] = l; hp.textContent = String(Math.ceil(p.hp)); }
+      if (!l) { const hp = h('div', { class: 'v' }), t = b.teams[p.team]!, root = h('div', { class: 'placa', style: `--eq:${NATIONS[t.nation].ui}` }, h('div', null, h('div', { class: 'n' }, settings.glyphs ? glyphSvg(t.nation) : null, h('span', null, p.name)), hp)); this.world.append(root); l = { root, hp, shown: p.hp, seen: 0, on: true, x: 0, y: 0, d: 0, s: 1, half: p.name.length * 3.7 + 8, up: 0, bare: false }; this.plates[p.id] = l; hp.textContent = String(Math.ceil(p.hp)); }
       const foe = b.teams[p.team]!.side !== me, pos = view.posOf(p.id);
       // De vez en cuando se mira si algo tapa a este marrano.
       if (this.occl === p.id * 3) { const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z, d = Math.hypot(dx, dy, dz) || 1, o = { x: cam.x, y: cam.y, z: cam.z }, dir = { x: dx / d, y: dy / d, z: dz / d }; this.hidden.set(p.id, !!b.terrain.raycast(o, dir, d - 0.8) || !!b.solids.raycast(o, dir, d - 0.8, p.vehicle >= 0 ? -2 - p.vehicle : -9999)); }
@@ -299,10 +316,28 @@ export class Hud {
       l.seen = damp(l.seen, want, 12, dt);
       const on = l.seen > 0.03; if (on !== l.on) { l.on = on; l.root.style.display = on ? '' : 'none'; }
       if (!on) { l.shown = p.hp; continue; }
-      const s = clamp(1.12 - q.d / 120, 0.62, 1);
-      l.root.style.transform = `translate(${(q.x / k).toFixed(1)}px, ${(q.y / k).toFixed(1)}px) scale(${s.toFixed(3)})`; l.root.style.opacity = l.seen.toFixed(2);
+      l.s = clamp(1.12 - q.d / 120, 0.62, 1); l.x = q.x / k; l.y = q.y / k; l.d = q.d; l.root.style.opacity = l.seen.toFixed(2);
       if (Math.abs(l.shown - p.hp) > 0.5) l.shown += Math.sign(p.hp - l.shown) * Math.min(Math.abs(p.hp - l.shown), dt * Math.max(26, Math.abs(p.hp - l.shown) * 3)); else l.shown = p.hp;
       const t = String(Math.max(0, Math.ceil(l.shown))); if (l.hp.textContent !== t) l.hp.textContent = t;
+    }
+    this.spread(dt);
+  }
+
+  private readonly crowd: Plate[] = []; private readonly boxes: number[] = [];
+  /** Cuando los marranos se amontonan, el más cercano conserva el nombre y los demás se apartan hacia arriba. */
+  private spread(dt: number): void {
+    const l = this.crowd, bx = this.boxes; l.length = bx.length = 0;
+    for (const p of this.plates) if (p?.on) l.push(p);
+    l.sort((a, c) => a.d - c.d);
+    const hit = (x0: number, y0: number, x1: number, y1: number): boolean => { for (let i = 0; i < bx.length; i += 4) if (x0 < bx[i + 2]! && x1 > bx[i]! && y0 < bx[i + 3]! && y1 > bx[i + 1]!) return true; return false; };
+    for (const p of l) {
+      const hw = 21 * p.s, hh = 25 * p.s, nw = p.half * p.s, nh = 17 * p.s; let up = 0;
+      while (up < hh * 3.5 && hit(p.x - hw, p.y - up - hh, p.x + hw, p.y - up)) up += hh * 0.5;
+      const y = p.y - up, m = p.bare ? 6 : 0;
+      p.bare = hit(p.x - nw - m, y - hh - nh, p.x + nw + m, y - hh); p.root.classList.toggle('pelada', p.bare);
+      bx.push(p.x - hw, y - hh, p.x + hw, y); if (!p.bare) bx.push(p.x - nw, y - hh - nh, p.x + nw, y - hh);
+      p.up = damp(p.up, up, 14, dt);
+      p.root.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - p.up).toFixed(1)}px) scale(${p.s.toFixed(3)})`;
     }
   }
 

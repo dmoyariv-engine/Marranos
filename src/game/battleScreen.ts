@@ -15,7 +15,11 @@ import { Session } from './session';
 import { onSetting, settings } from './settings';
 
 /** Acompaña al jugador durante la batalla: lo usa el campo de instrucción. */
-export interface Coach { on(e: GameEvent): void; frame(dt: number): void; dispose(): void }
+export interface Coach {
+  on(e: GameEvent): void; frame(dt: number): void; dispose(): void;
+  /** Se puede saltar lo que está enseñando ahora. */
+  readonly skippable?: boolean; skip?(): void;
+}
 
 export interface BattleSpec {
   title: string;
@@ -198,6 +202,7 @@ export class BattleScreen implements Scene {
     if (this.state !== 'juego' || !ses) return;
     if (a === 'pausa') { if (this.map) this.closeMap(); else this.pause(); return; }
     if (this.paused) return;
+    if (a === 'siguiente') { this.coach?.skip?.(); return; }
     const { b, view } = ses, p = b.activePig, human = ses.human;
     if (a === 'mapa') { if (this.map) this.closeMap(); else this.openMap('mapa'); return; }
     if (this.map) {
@@ -259,7 +264,7 @@ export class BattleScreen implements Scene {
   private pause(): void {
     if (this.paused) return;
     this.shutMenu(); this.freeze(); this.ctx.sound.click('abre');
-    openPause(this.ctx, this.spec.title, { resume: () => this.thaw(), restart: this.spec.again ?? ((): void => this.out.restart()), quit: () => this.out.quit(), quitText: this.spec.quitText, ...(this.spec.lose ? { lose: this.spec.lose } : {}) });
+    openPause(this.ctx, this.spec.title, { resume: () => this.thaw(), restart: this.spec.again ?? ((): void => this.out.restart()), quit: () => this.out.quit(), quitText: this.spec.quitText, ...(this.coach?.skippable ? { extra: { t: 'Saltar este ejercicio', go: () => { this.thaw(); this.coach?.skip?.(); } } } : {}), ...(this.spec.lose ? { lose: this.spec.lose } : {}) });
   }
 
   // ── Mapa ───────────────────────────────────────────────────────────────────
@@ -342,7 +347,7 @@ export class BattleScreen implements Scene {
     if (MARK.has(e.t) && !this.spec.unranked) this.ctx.feats.check(this.log, e.t === 'fin', b.teams.find((t) => t.control === 'humano')?.side ?? -1);
     switch (e.t) {
       case 'turno': case 'elige':
-        this.aimKey = '';
+        this.aimKey = ''; this.ctx.input.zoomed = false;
         if (this.ses.human) { view.rig.auto = false; view.rig.yaw = b.aimYaw; view.rig.pitch = 0; this.fast = false; if (this.map) this.closeMap(); }
         break;
       case 'vehiculo': if (e.what === 'entra' && this.ses.human && e.pig === b.active) view.rig.yaw = b.aimYaw; break;

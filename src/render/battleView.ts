@@ -398,6 +398,23 @@ export class BattleView {
     return out;
   }
 
+  get size(): { w: number; h: number } { return this.stage.size; }
+  /** Como `project`, pero lo que no se ve se lleva al borde por el que queda. Márgenes: arriba, derecha, abajo, izquierda; `a` es el giro de la aguja desde abajo. */
+  edge(x: number, y: number, z: number, m: readonly [number, number, number, number], out: { x: number; y: number; d: number; on: boolean; a: number }): typeof out {
+    const c = this.stage.camera, { w, h } = this.stage.size, e = c.projectionMatrix.elements;
+    v0.set(x, y, z); out.d = v0.distanceTo(c.position); v0.applyMatrix4(c.matrixWorldInverse);
+    const ahead = v0.z < -0.2, k = 1 / Math.max(0.2, Math.abs(v0.z)), px = (v0.x * e[0]! * k * 0.5 + 0.5) * w, py = (0.5 - v0.y * e[5]! * k * 0.5) * h;
+    const cx = (m[3] + w - m[1]) / 2, cy = (m[0] + h - m[2]) / 2, hw = (w - m[1] - m[3]) / 2, hh = (h - m[0] - m[2]) / 2;
+    out.on = ahead && Math.abs(px - cx) < hw && Math.abs(py - cy) < hh;
+    if (out.on) { out.x = px; out.y = py; out.a = 0; return out; }
+    // Detrás de la cámara se señala hacia abajo, por el lado que quede más cerca.
+    let dx = ahead ? px - cx : v0.x * e[0]! * w, dy = ahead ? py - cy : Math.max(-v0.y * e[5]! * h, Math.abs(v0.x) * h * 0.35 + 1);
+    const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const t = Math.min(hw / Math.max(1e-4, Math.abs(dx)), hh / Math.max(1e-4, Math.abs(dy)));
+    out.x = cx + dx * t; out.y = cy + dy * t; out.a = Math.atan2(-dx, dy);
+    return out;
+  }
+
   dispose(): void {
     this.stage.scene.remove(this.root);
     this.terrain.dispose(); this.props?.dispose(); this.grass?.dispose(); this.fx.dispose();

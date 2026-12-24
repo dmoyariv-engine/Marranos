@@ -1,4 +1,5 @@
 import { Sound } from '../audio/sound';
+import { LESSONS, newGrade, trainingSpec } from '../campaign/training';
 import type { NationId } from '../data/nations';
 import { Stage } from '../render/stage';
 import { Studio } from '../render/studio';
@@ -8,6 +9,7 @@ import { Loading } from '../ui/overlays';
 import { arsenalPage } from '../ui/pages/arsenal';
 import { creditsPage } from '../ui/pages/credits';
 import { dailyPage, shareText } from '../ui/pages/daily';
+import { diplomaPage } from '../ui/pages/diploma';
 import { featsPage } from '../ui/pages/feats';
 import { newsPage } from '../ui/pages/newspaper';
 import { skirmishPage } from '../ui/pages/skirmish';
@@ -87,20 +89,27 @@ export class App implements Ctx {
   credits(): void { this.open(() => creditsPage(this)); }
   campaign(): void { this.war.enter(); }
   daily(): void { this.open(() => dailyPage(this)); }
-  training(): void { this.title(); }
   trophies(): void { this.open(() => featsPage(this)); }
   get career(): { note: string } | null { return this.war.note; }
 
   // ── Batallas ───────────────────────────────────────────────────────────────
 
   /** Juega una batalla. `end` recibe la partida terminada; `quit`, si se abandona. */
-  battle(spec: BattleSpec, end: (log: Chronicle) => void, quit: () => void): void {
-    const again = (): void => this.battle(spec, end, quit);
+  battle(spec: BattleSpec, end: (log: Chronicle) => void, quit: () => void, again = (): void => this.battle(spec, end, quit)): void {
     void this.curtain.through(() => {
       const s = new BattleScreen(this, spec, { end, restart: again, quit });
       this.set(s);
       s.load().catch((e: unknown) => this.fail(e));
     });
+  }
+
+  /** Clase con el sargento Morcón. `out` es adonde se vuelve; `from`, el ejercicio por el que se empieza. */
+  training(out: () => void = () => this.title(), from = 0): void {
+    const g = newGrade(from), again = (): void => this.training(out, from), home = { t: 'A la portada', cls: 'claro', go: (): void => this.title() };
+    this.battle(trainingSpec(this.nation, g), (log) => {
+      const ok = log.won(0); if (ok) this.feats.give('instruccion');
+      this.open(() => diplomaPage(this, g, ok, ok ? [{ t: 'A la campaña', go: () => this.campaign() }, { t: 'Repetir la clase', cls: 'claro', go: () => this.training(out) }, home] : [{ t: 'Repetir el examen', go: () => this.training(out, LESSONS.length - 1) }, home]));
+    }, out, again);
   }
 
   playSkirmish(s: SkirmishSetup): void {

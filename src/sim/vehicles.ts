@@ -37,7 +37,8 @@ export const VEHICLES: Record<VehicleKind, VehicleDef> = {
 
 export function tryEnterExit(b: Battle, p: Pig): boolean {
   if (p.vehicle >= 0) { exitVehicle(b, p, false); return true; }
-  if (!p.onGround && p.state !== 'nadando') return false;
+  // Se puede subir de un salto, pero no mientras se vuela por los aires.
+  if (!p.onGround && p.state !== 'nadando' && p.state !== 'aire') return false;
   const v = nearVehicle(b, p);
   if (!v) return false;
   v.driver = p.id;
