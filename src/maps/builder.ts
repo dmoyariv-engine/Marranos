@@ -168,6 +168,18 @@ export class MapBuilder {
     });
   }
 
+  /** Valle o desfiladero: excava un fondo de `y0` a `y1` metros a lo largo de la curva. */
+  valley(points: readonly Pt[], width: number, y0: number, y1: number, wall = 2.1, wob = 0.25): this {
+    const pts = MapBuilder.curve(points), len = pts.reduce((a, p, i) => (i ? a + dist2(p[0], p[1], pts[i - 1]![0], pts[i - 1]![1]) : 0), 0);
+    return this.each((h, x, z) => {
+      const { d, s } = this.along(pts, x, z), w = width * (1 + wob * this.noise.at(x * 0.09 + 8, z * 0.09 - 21));
+      return d > w * wall ? h : lerp(Math.min(h, lerp(y0, y1, s / len) + 0.25 * this.noise.at(x * 0.2, z * 0.2)), h, smoothstep(w, w * wall, d));
+    });
+  }
+
+  /** Distancia de un punto a una línea quebrada. */
+  static away(pts: readonly Pt[], x: number, z: number): number { let d = Infinity; for (let i = 0; i + 1 < pts.length; i++) d = Math.min(d, segDist2(x, z, pts[i]![0], pts[i]![1], pts[i + 1]![0], pts[i + 1]![1]).d); return d; }
+
   /** Camino: suaviza el terreno a lo largo y lo pinta al final. */
   road(points: readonly Pt[], width = 2.2): this {
     const pts = MapBuilder.curve(points);

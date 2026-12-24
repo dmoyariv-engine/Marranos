@@ -250,8 +250,9 @@ function bump(b: Battle, p: Pig, mad: boolean): void {
     if (q === p || q.dead || q.state === 'vehiculo' || Math.abs(q.pos.y - p.pos.y) > 1.2) continue;
     const dx = p.pos.x - q.pos.x, dz = p.pos.z - q.pos.z;
     const d = Math.hypot(dx, dz);
+    // Basta con acercarse para desatarlo, aunque esté en una jaula.
+    if (q.captive && !mad && d < 1.95 && b.allied(p, q)) { b.director.rescue(q, p); continue; }
     if (d >= PIG_R * 1.9) continue;
-    if (q.captive && !mad && b.teams[p.team]!.side === b.teams[q.team]!.side) { b.director.rescue(q, p); continue; }
     const k = d > 1e-3 ? 1 / d : 0;
     p.pos.x = q.pos.x + (k ? dx * k : 1) * PIG_R * 1.9;
     p.pos.z = q.pos.z + dz * k * PIG_R * 1.9;

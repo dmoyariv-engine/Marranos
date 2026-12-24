@@ -155,7 +155,7 @@ export class Battle {
       hp, maxHp: hp,
       pos: { x: spot.x, y: s.chute ? ground + 24 : ground, z: spot.z }, vel: v3(), yaw: s.yaw ?? 0, pitch: 0.25,
       state: s.chute ? 'paracaidas' : 'pie', stateT: 0, onGround: !s.chute, speed: 0,
-      inv, weapon: first, poison: s.poison ? 4 : 0, sleep: 0, panic: 0, burn: 0, burnTick: 0, panicYaw: 0,
+      inv, weapon: first, poison: s.poison ? 4 : 0, sleep: s.sleep ?? 0, panic: 0, burn: 0, burnTick: 0, panicYaw: 0,
       hidden: s.hidden ?? false, jet: 0, vehicle: -1, swimT: 0, swimAcc: 0, lastTurn: -1, attacker: -1,
       dying: false, dead: false, cause: null, captive: s.captive ?? false, tag: s.tag ?? '', ref: s.ref ?? '', carry: false,
       stats: { dmg: 0, kills: 0, healed: 0, shots: 0, hits: 0, friendly: 0, taken: 0 },
@@ -728,6 +728,7 @@ export class Battle {
   private pickCrate(c: Crate, p: Pig): void {
     c.dead = true;
     if (c.kind === 'trampa') {
+      this.emit({ t: 'caja', id: c.id, pig: p.id, kind: c.kind, weapon: null, amount: 0 });
       explode(this, { x: c.pos.x, y: c.pos.y + 0.4, z: c.pos.z, def: { dmg: 30, r: 3, knock: 10, crater: 1.4 }, by: -1, cause: 'explosion' });
       this.director.onCrate(c, p);
       return;

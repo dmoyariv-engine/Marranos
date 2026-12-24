@@ -229,6 +229,8 @@ export interface PigSetup {
   inVehicle?: string;
   boss?: boolean;
   poison?: boolean;
+  /** Empieza dormido estos turnos. */
+  sleep?: number;
   ai?: AiStyle;
 }
 
@@ -267,7 +269,9 @@ export type TriggerWhen =
   | { on: 'zona'; zone: string; side: number }
   | { on: 'vida'; tag: string; below: number }
   | { on: 'objetivo'; id: string }
-  | { on: 'caja'; tag: string };
+  | { on: 'caja'; tag: string }
+  /** Condición libre, que se mira entre turnos. */
+  | { on: 'si'; fn: (b: Battle) => boolean };
 
 export type TriggerDo =
   | { do: 'mensaje'; who: string; text: string }

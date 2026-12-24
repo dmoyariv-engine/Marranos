@@ -37,10 +37,17 @@ export interface Plan {
   target: number;
   yaw: number; pitch: number; power: number;
   strike: { x: number; z: number; yaw: number } | null;
+  /** Punto al que se apunta cuando el blanco no es un marrano. */
+  spot?: Vec3 | null;
   score: number;
 }
 
-interface Option { score: number; weapon: WeaponId; target: number; yaw: number; pitch: number; power: number; strike: Plan['strike'] }
+interface Option { score: number; weapon: WeaponId; target: number; yaw: number; pitch: number; power: number; strike: Plan['strike']; spot?: Vec3 | null }
+
+/** Edificio o vehículo que la misión manda romper. */
+interface Hit { x: number; y: number; z: number; r: number; hp: number; owner: number; soft: boolean; boom: boolean; dist: (x: number, y: number, z: number) => number }
+/** Sitio al que conviene llegar. */
+interface Go { x: number; z: number; r: number }
 
 const BARREL: ExplosionDef = { dmg: 45, r: 4.4, knock: 12 };
 
@@ -121,33 +128,54 @@ export class Brain {
     return this.b.pigs.filter((q) => !q.dead && !q.dying && !q.captive && !this.b.allied(p, q) && !hidden(p, q));
   }
 
+  /** Lo que pide la misión: qué romper y adónde ir. El atacante rompe; el defensor va a por lo que el jugador protege. */
+  private goals(p: Pig): { hit: Hit[]; go: Go[] } {
+    const { b } = this, mine = b.teams[p.team]!.side === 0, hit: Hit[] = [], go: Go[] = [];
+    if (b.opt.mode !== 'mision') return { hit, go };
+    for (const m of b.director.marks()) {
+      if (m.kind !== (mine ? 'romper' : 'proteger')) {
+        if (mine && (m.kind === 'recoger' || m.kind === 'rescatar')) go.push({ x: m.x, z: m.z, r: 1 });
+        if (mine && m.kind === 'llegar') { if (dist2(m.x, m.z, p.pos.x, p.pos.z) > m.r - 0.7) go.push({ x: m.x, z: m.z, r: m.r }); else go.push({ x: p.pos.x, z: p.pos.z, r: 1 }); }
+        continue;
+      }
+      if (m.what === 'estructura') {
+        const s = b.structures[m.id]!, d = prop(s.prop), q = b.solids.list[s.solids[0] ?? -1];
+        hit.push({ x: s.x, y: s.y + Math.min(1.5, (q?.h ?? 1) * 0.5), z: s.z, r: d.r, hp: s.hp, owner: s.id, soft: !!d.boom, boom: d.boom === 'gordo', dist: (x, y, z) => structureDist(b, s, x, y, z) });
+      } else if (m.what === 'vehiculo') { const v = b.vehicles[m.id]!; hit.push({ x: m.x, y: m.y + 0.9, z: m.z, r: 1.6, hp: v.hp, owner: -2 - v.id, soft: false, boom: false, dist: (x, y, z) => Math.max(0, Math.hypot(v.pos.x - x, v.pos.y - y, v.pos.z - z) - 1.6) }); }
+      go.push({ x: m.x, z: m.z, r: 6 });
+    }
+    const near = (q: { x: number; z: number }): number => dist2(q.x, q.z, p.pos.x, p.pos.z);
+    hit.sort((x, y) => near(x) - near(y)); go.sort((x, y) => near(x) - near(y));
+    return { hit: hit.slice(0, 3), go: go.slice(0, 3) };
+  }
+
   /** Decide el turno. Es un generador para repartir el trabajo entre fotogramas. */
   *think(p: Pig, lv: Level, freeOnly = false): Generator<void, Plan> {
     const { b, nav, rng } = this;
     const none: Plan = { kind: 'pasar', weapon: null, path: [], target: -1, yaw: p.yaw, pitch: 0, power: 0, strike: null, score: 0 };
-    const foes = this.foes(p);
-    if (!foes.length) return none;
+    const foes = this.foes(p), { hit, go } = this.goals(p), mine = b.teams[p.team]!.side === 0;
+    if (!foes.length && !hit.length && !go.length) return none;
     foes.sort((x, y) => dist2(x.pos.x, x.pos.z, p.pos.x, p.pos.z) - dist2(y.pos.x, y.pos.z, p.pos.x, p.pos.z));
+    const focus = foes[0]?.pos ?? hit[0] ?? go[0]!;
 
     if (p.vehicle >= 0) {
       const v = b.vehicles[p.vehicle]!;
       let best: Option | null = null;
       for (const w of b.weapons(p)) {
-        const o = this.fromVehicle(p, v, w, foes);
+        const o = this.fromVehicle(p, v, w, foes, hit);
         yield;
         if (o && (!best || o.score > best.score)) best = o;
       }
       if (best && best.score > 4) return { ...none, ...best, kind: 'ataque' };
       if (VEHICLES[v.kind].speed > 0) {
-        const f = foes[0]!;
-        return { ...none, kind: 'avanza', path: [{ x: f.pos.x, z: f.pos.z, y: f.pos.y }], target: f.id, score: 1 };
+        return { ...none, kind: 'avanza', path: [{ x: focus.x, z: focus.z, y: p.pos.y }], target: foes[0]?.id ?? -1, score: 1 };
       }
       return { ...none, kind: 'vehiculo' };
     }
 
     nav.refresh(p.team, p.id);
     yield;
-    const nearest = dist2(foes[0]!.pos.x, foes[0]!.pos.z, p.pos.x, p.pos.z);
+    const nearest = foes.length ? dist2(foes[0]!.pos.x, foes[0]!.pos.z, p.pos.x, p.pos.z) : 99;
     let walk = lv.walk;
     if (p.ai === 'quieto') walk = 0.35;
     else if (p.ai === 'guardia') walk = nearest < 26 ? lv.walk * 0.7 : 1.2;
@@ -157,14 +185,20 @@ export class Brain {
     const reach = nav.flood(p.pos.x, p.pos.z, walk, speed);
     yield;
 
-    const cells = this.candidates(p, reach, foes, lv);
+    // Cuánto acerca cada casilla a lo que pide la misión.
+    const idle = p.ai === 'quieto' || p.ai === 'guardia', pull = go.length && !idle ? (mine ? 3.2 : 1.1) : 0, back = pull ? go.map((g) => nav.flood(g.x, g.z, 60, speed)) : [];
+    const lead = (k: number): number => { let v = 0; for (const f of back) if (f.cost[reach.start]! < Infinity) v = Math.max(v, f.cost[reach.start]! - Math.min(f.cost[k]!, 60)); return v * pull; };
+    if (back.length) yield;
+    const cells = this.candidates(p, reach, foes, focus, lv);
+    if (pull) for (const f of back) { let bk = -1, bc = Infinity; for (let k = 0; k < f.cost.length; k++) if (reach.cost[k]! < walk && f.cost[k]! < bc) { bc = f.cost[k]!; bk = k; } if (bk >= 0 && !cells.includes(bk)) cells.push(bk); }
     const arms = b.weapons(p).filter((w) => b.usable(p, w) && (weapon(w).ai ?? 0) > 0 && (!freeOnly || weapon(w).free));
     let best: { o: Option; cell: number } | null = null;
     for (const cell of cells) {
       const at = v3(cell === reach.start ? p.pos.x : nav.cx(cell), cell === reach.start ? p.pos.y : nav.h[cell]!, cell === reach.start ? p.pos.z : nav.cz(cell));
-      const pb = this.place(p, at, reach.cost[cell]!, foes);
+      const pb = this.place(p, at, reach.cost[cell]!, foes) + lead(cell);
       for (const w of arms) {
-        const o = this.evaluate(p, at, w, foes, lv);
+        let o = foes.length ? this.evaluate(p, at, w, foes, lv) : null;
+        if (hit.length) { const s = this.sap(p, at, w, hit, lv, mine); if (s && (!o || s.score > o.score)) o = s; }
         if (o) {
           o.score = o.score * (weapon(w).ai ?? 1) + pb + rng.range(0, lv.noise);
           if (!best || o.score > best.o.score) best = { o, cell };
@@ -200,10 +234,14 @@ export class Brain {
     }
     // Una caja de camino también vale.
     for (const q of b.crates) {
-      if (q.dead || q.kind === 'objetivo') continue;
+      if (q.dead || q.kind === 'objetivo' || q.kind === 'trampa') continue;
       const c = nav.cell(q.pos.x, q.pos.z);
       const cost = (far.cost[c] ?? Infinity) * 1.25 + (p.hp < p.maxHp * 0.5 && q.kind === 'comida' ? -6 : 0);
       if (far.cost[c]! < Infinity && cost < gc) { gc = cost; goal = c; }
+    }
+    for (const q of go) {
+      const c = nav.cell(q.x, q.z), R = Math.ceil(q.r);
+      for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const k = c + dj * nav.n + di; if (k >= 0 && k < far.cost.length && far.cost[k]! * (mine ? 0.4 : 0.8) < gc) { gc = far.cost[k]! * (mine ? 0.4 : 0.8); goal = k; } }
     }
     if (goal < 0) return none;
     let k = goal;
@@ -212,7 +250,7 @@ export class Brain {
     return { ...none, kind: 'avanza', path: nav.path(far, k), score: 2 };
   }
 
-  private candidates(p: Pig, r: Reach, foes: Pig[], lv: Level): number[] {
+  private candidates(p: Pig, r: Reach, foes: Pig[], f: { x: number; z: number }, lv: Level): number[] {
     const { nav, b, rng } = this;
     const out = [r.start];
     const ok: number[] = [];
@@ -232,13 +270,12 @@ export class Brain {
       const k = nav.cell(c.pos.x, c.pos.z);
       if (r.cost[k]! < Infinity && out.length < lv.cells) out.push(k);
     }
-    const f = foes[0]!;
     // El resto, por sorteo con preferencia por las que ven algo o están a media distancia.
     let guard = 0;
     while (out.length < lv.cells && guard++ < lv.cells * 6) {
       let a = rng.pick(ok);
       const c = rng.pick(ok);
-      const da = Math.abs(dist2(nav.cx(a), nav.cz(a), f.pos.x, f.pos.z) - 16), dc = Math.abs(dist2(nav.cx(c), nav.cz(c), f.pos.x, f.pos.z) - 16);
+      const da = Math.abs(dist2(nav.cx(a), nav.cz(a), f.x, f.z) - 16), dc = Math.abs(dist2(nav.cx(c), nav.cz(c), f.x, f.z) - 16);
       if (dc + r.cost[c]! * 0.8 < da + r.cost[a]! * 0.8) a = c;
       if (!out.includes(a)) out.push(a);
     }
@@ -353,7 +390,7 @@ export class Brain {
           const lo = u.minPitch ?? -0.6, hi = u.maxPitch ?? 1.4;
           for (const pt of u.fixed ? [0] : lo > 0.5 ? [0.95, 1.2] : [0.32, 0.8]) {
             if (pt < lo || pt > hi) continue;
-            const s = u.fixed ? this.flat(p, at, u.proj, f) : this.lob(p, at, id, u.proj, u, f.pos, pt);
+            const s = u.fixed ? this.flat(p, at, u.proj, f.pos, f.id) : this.lob(p, at, id, u.proj, u, f.pos, pt);
             if (s && u.proj.boom) take(mk(blastValue(b, p, at, s.x, s.y, s.z, wide(u.proj)), f, s.yaw, s.pitch, s.power));
           }
         }
@@ -423,6 +460,39 @@ export class Brain {
     return best;
   }
 
+  /** Tiro contra un edificio o un vehículo de la misión. */
+  private sap(p: Pig, at: Vec3, id: WeaponId, hits: Hit[], lv: Level, mine: boolean): Option | null {
+    const { b } = this, u: WeaponUse = weapon(id).use, own = (mine ? 1 : 0.62) * (p.trait === 'manitas' ? 1.3 : 1), eye = v3(at.x, at.y + 1, at.z);
+    let best: Option | null = null;
+    const take = (h: Hit, dmg: number, extra: number, o: { yaw?: number; pitch?: number; power?: number; strike?: Plan['strike'] }): void => {
+      if (dmg < 1) return;
+      const near = h.boom && dist2(h.x, h.z, at.x, at.z) < 8 ? 40 : 0, score = own * (Math.min(dmg, h.hp) * 0.75 + (dmg >= h.hp ? 30 : 0)) + extra - near;
+      if (!best || score > best.score) best = { score, weapon: id, target: -1, yaw: o.yaw ?? 0, pitch: o.pitch ?? 0, power: o.power ?? 1, strike: o.strike ?? null, spot: { x: h.x, y: h.y, z: h.z } };
+    };
+    for (const h of hits) {
+      const dx = h.x - at.x, dz = h.z - at.z, d = Math.hypot(dx, dz), yaw = dirToYaw(dx, dz);
+      if (u.kind === 'gun' && !u.heal) {
+        if (d > u.range * 0.95 || d < 0.5 || !clearShot(b, p, eye, h.x, h.y, h.z, h.owner)) continue;
+        const hit = clamp(1.1 / Math.max(0.6, d * Math.hypot(u.spread, lv.aim * 0.42)), 0, 1);
+        take(h, u.dmg * (u.rounds ?? 1) * (u.pellets ?? 1) * (h.soft ? 1 : u.armor ?? 0.2) * hit, 0, { yaw, pitch: Math.atan2(h.y - eye.y, d) });
+      } else if ((u.kind === 'throw' || u.kind === 'launch') && !u.proj.heal && !u.proj.seek && u.proj.boom) {
+        if (d < 4 + h.r || (u.kind === 'throw' && d > 24)) continue;
+        const def = wide(u.proj), lo = u.kind === 'launch' ? u.minPitch ?? -0.6 : -0.6, hi = u.kind === 'launch' ? u.maxPitch ?? 1.4 : 1.4;
+        for (const pt of u.kind === 'launch' && u.fixed ? [0] : lo > 0.5 ? [0.95, 1.2] : [0.35, 0.9]) {
+          if (pt < lo || pt > hi) continue;
+          const s = u.kind === 'launch' && u.fixed ? this.flat(p, at, u.proj, h) : this.lob(p, at, id, u.proj, u, h, pt);
+          if (s) take(h, def.dmg * falloff(h.dist(s.x, s.y, s.z), def.r) * (def.vsBuild ?? 1), blastValue(b, p, at, s.x, s.y, s.z, def, false), s);
+        }
+      } else if (u.kind === 'place' && u.item === 'tnt') {
+        if (h.dist(at.x, at.y + 0.3, at.z) < 1.9) take(h, TNT_BOOM.dmg * (TNT_BOOM.vsBuild ?? 1) * 0.8, blastValue(b, p, null, at.x + (dx / d) * 0.8, at.y + 0.2, at.z + (dz / d) * 0.8, TNT_BOOM), { yaw });
+      } else if (u.kind === 'strike' && (u.strike === 'jamon' || u.strike === 'bombas')) {
+        const boom = u.strike === 'jamon' ? JAMON.boom! : BOMBA.boom!;
+        take(h, boom.dmg * (boom.vsBuild ?? 1) * (u.strike === 'jamon' ? 1 : 1.6), blastValue(b, p, at, h.x, h.y, h.z, boom, false), { strike: { x: h.x, z: h.z, yaw } });
+      }
+    }
+    return best;
+  }
+
   /** Tiro parabólico hasta un punto: fórmula en vacío y corrección con trayectorias reales. */
   lob(p: Pig, at: Vec3, id: WeaponId, def: ProjectileDef, u: WeaponUse, to: Vec3, pitch: number, from?: Vec3): { yaw: number; pitch: number; power: number; x: number; y: number; z: number; err: number } | null {
     const { b } = this;
@@ -455,13 +525,13 @@ export class Brain {
   }
 
   /** Tiro tenso de los cohetes de velocidad fija. */
-  private flat(p: Pig, at: Vec3, def: ProjectileDef, f: Pig): { yaw: number; pitch: number; power: number; x: number; y: number; z: number } | null {
+  private flat(p: Pig, at: Vec3, def: ProjectileDef, f: Vec3, id = -1): { yaw: number; pitch: number; power: number; x: number; y: number; z: number } | null {
     const { b } = this;
     const keep = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
     p.pos.x = at.x; p.pos.y = at.y; p.pos.z = at.z;
-    const yaw = dirToYaw(f.pos.x - at.x, f.pos.z - at.z);
-    const d = dist2(f.pos.x, f.pos.z, at.x, at.z);
-    let pitch = Math.atan2(f.pos.y + 0.6 - at.y - 1, d);
+    const yaw = dirToYaw(f.x - at.x, f.z - at.z);
+    const d = dist2(f.x, f.z, at.x, at.z);
+    let pitch = Math.atan2(f.y + 0.6 - at.y - 1, d);
     let end: Vec3 | null = null;
     for (let i = 0; i < 3; i++) {
       const o = muzzleOf(b, p, yaw, pitch);
@@ -469,20 +539,32 @@ export class Brain {
       const tr = trace(b, def, o, { x: dir.x * def.speed, y: dir.y * def.speed, z: dir.z * def.speed }, p.id, 4);
       end = tr.end;
       const dd = dist2(end.x, end.z, at.x, at.z);
-      if (tr.pig === f.id || Math.abs(dd - d) < 1) break;
+      if (tr.pig === id || Math.abs(dd - d) < 1) break;
       if (dd < d) pitch += 0.03;
-      else pitch -= Math.atan2(end.y - f.pos.y - 0.5, d) * 0.7;
+      else pitch -= Math.atan2(end.y - f.y - 0.5, d) * 0.7;
     }
     p.pos.x = keep.x; p.pos.y = keep.y; p.pos.z = keep.z;
     return end ? { yaw, pitch, power: 1, x: end.x, y: end.y, z: end.z } : null;
   }
 
-  private fromVehicle(p: Pig, v: Vehicle, id: WeaponId, foes: Pig[]): Option | null {
+  private fromVehicle(p: Pig, v: Vehicle, id: WeaponId, foes: Pig[], hits: Hit[] = []): Option | null {
     const { b } = this;
     const u: WeaponUse = weapon(id).use;
     if (!b.usable(p, id)) return null;
     const d = VEHICLES[v.kind];
     let best: Option | null = null;
+    for (const h of hits) {
+      const yaw = dirToYaw(h.x - v.pos.x, h.z - v.pos.z), o = { x: v.pos.x - Math.sin(yaw) * d.muzzle.fwd, y: v.pos.y + d.muzzle.y, z: v.pos.z - Math.cos(yaw) * d.muzzle.fwd }, far = dist2(h.x, h.z, v.pos.x, v.pos.z);
+      if (u.kind === 'launch' && u.proj.boom) for (const pt of [0.12, 0.4, 0.72]) {
+        if (pt < d.gun[0] || pt > d.gun[1]) continue;
+        const s = this.lob(p, v.pos, id, u.proj, u, h, pt, o); if (!s) continue;
+        const def = u.proj.boom, dmg = def.dmg * falloff(h.dist(s.x, s.y, s.z), def.r) * (def.vsBuild ?? 1), score = Math.min(dmg, h.hp) * 0.6 + (dmg >= h.hp ? 25 : 0) + blastValue(b, p, null, s.x, s.y, s.z, def, false);
+        if (score > 5 && (!best || score > best.score)) best = { score, weapon: id, target: -1, yaw, pitch: pt, power: s.power, strike: null, spot: { x: h.x, y: h.y, z: h.z } };
+      } else if (u.kind === 'gun' && far < u.range * 0.9) {
+        const pitch = Math.atan2(h.y - o.y, far), dmg = u.dmg * (u.rounds ?? 1) * (h.soft ? 1 : u.armor ?? 0.2);
+        if (pitch > d.gun[0] && pitch < d.gun[1] && clearShot(b, p, o, h.x, h.y, h.z, h.owner) && dmg * 0.6 > (best?.score ?? 5)) best = { score: dmg * 0.6, weapon: id, target: -1, yaw, pitch, power: 1, strike: null, spot: { x: h.x, y: h.y, z: h.z } };
+      }
+    }
     for (const f of foes.slice(0, 5)) {
       const yaw = dirToYaw(f.pos.x - v.pos.x, f.pos.z - v.pos.z);
       const o = { x: v.pos.x - Math.sin(yaw) * d.muzzle.fwd, y: v.pos.y + d.muzzle.y, z: v.pos.z - Math.cos(yaw) * d.muzzle.fwd };
@@ -515,13 +597,17 @@ export class Brain {
     const { b, rng } = this;
     const id = plan.weapon!;
     const u: WeaponUse = weapon(id).use;
-    const f = b.pigs[plan.target];
-    if (f && p.vehicle < 0) {
+    const f = b.pigs[plan.target], h = plan.spot;
+    if (h && p.vehicle < 0) {
+      if ((u.kind === 'throw' || (u.kind === 'launch' && !u.fixed)) && !u.proj.seek) { const s = this.lob(p, p.pos, id, u.proj, u, h, plan.pitch); if (s) { plan.yaw = s.yaw; plan.power = s.power; } }
+      else if (u.kind === 'launch' && !u.proj.seek) { const s = this.flat(p, p.pos, u.proj, h); if (s) { plan.yaw = s.yaw; plan.pitch = s.pitch; } }
+      else if (u.kind !== 'strike' && u.kind !== 'self') { plan.yaw = dirToYaw(h.x - p.pos.x, h.z - p.pos.z); const a = aimOf(b, p, id, plan.yaw, plan.pitch); plan.pitch = Math.atan2(h.y - a.o.y, Math.max(0.5, dist2(h.x, h.z, a.o.x, a.o.z))); }
+    } else if (f && p.vehicle < 0) {
       if ((u.kind === 'throw' || (u.kind === 'launch' && !u.fixed)) && !u.proj.seek) {
         const s = this.lob(p, p.pos, id, u.proj, u, f.pos, plan.pitch);
         if (s) { plan.yaw = s.yaw; plan.power = s.power; }
       } else if (u.kind === 'launch' && !u.proj.seek) {
-        const s = this.flat(p, p.pos, u.proj, f);
+        const s = this.flat(p, p.pos, u.proj, f.pos, f.id);
         if (s) { plan.yaw = s.yaw; plan.pitch = s.pitch; }
       } else if (u.kind === 'launch') {
         plan.yaw = dirToYaw(f.pos.x - p.pos.x, f.pos.z - p.pos.z);

@@ -2,12 +2,15 @@ import { dist2 } from '../core/math';
 import { NATIONS } from '../data/nations';
 import { weapon, WEAPON_IDS, type WeaponId } from '../data/weapons';
 import type { Battle } from './battle';
-import { explode } from './combat';
+import { damageStructure, explode } from './combat';
 import { spawnStampede } from './projectiles';
 import type { Crate, Objective, Pig, Structure, Trigger, TriggerDo, TriggerWhen, Vehicle } from './types';
 
 export type ObjState = 'oculto' | 'activo' | 'hecho' | 'fallado';
 export type LiveObjective = Objective & { state: ObjState; have: number; need: number };
+
+/** Sitio que le importa a la misión: lo señalan el mapa, el visor y la IA. */
+export interface Mark { kind: 'romper' | 'proteger' | 'rescatar' | 'recoger' | 'llegar' | 'eliminar'; what: 'estructura' | 'vehiculo' | 'cerdo' | 'caja' | 'zona'; id: number; x: number; y: number; z: number; r: number }
 
 const LOOT = WEAPON_IDS.filter((w) => (weapon(w).crate ?? 0) > 0);
 
@@ -46,6 +49,26 @@ export class Director {
     return [...this.b.structures.filter((s) => s.tag === tag), ...this.b.vehicles.filter((v) => v.tag === tag)];
   }
 
+  /** Sitios de interés de los objetivos en curso. */
+  marks(): Mark[] {
+    const b = this.b, out: Mark[] = [];
+    const things = (kind: Mark['kind'], tag: string): void => {
+      for (const s of b.structures) if (!s.dead && s.tag === tag) out.push({ kind, what: 'estructura', id: s.id, x: s.x, y: s.y, z: s.z, r: 2 });
+      for (const v of b.vehicles) if (!v.dead && v.tag === tag) out.push({ kind, what: 'vehiculo', id: v.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, r: 2 });
+    };
+    const pigs = (kind: Mark['kind'], ok: (p: Pig) => boolean): void => { for (const p of b.pigs) if (!p.dead && !p.dying && ok(p)) out.push({ kind, what: 'cerdo', id: p.id, x: p.pos.x, y: p.pos.y, z: p.pos.z, r: 1 }); };
+    for (const o of this.objectives) {
+      if (o.state !== 'activo') continue;
+      if (o.kind === 'destruir') things('romper', o.tag);
+      else if (o.kind === 'proteger') { things('proteger', o.tag); pigs('proteger', (p) => p.tag === o.tag); }
+      else if (o.kind === 'rescatar') pigs('rescatar', (p) => p.captive && p.tag === o.tag);
+      else if (o.kind === 'eliminar' && o.tag) pigs('eliminar', (p) => p.tag === o.tag && !p.hidden);
+      else if (o.kind === 'recoger') { for (const c of b.crates) if (!c.dead && c.kind === 'objetivo') out.push({ kind: 'recoger', what: 'caja', id: c.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, r: 1 }); }
+      else if (o.kind === 'llegar') { const z = b.zones.find((q) => q.id === o.zone); if (z) out.push({ kind: 'llegar', what: 'zona', id: b.zones.indexOf(z), x: z.x, y: b.terrain.heightAt(z.x, z.z), z: z.z, r: z.r }); }
+    }
+    return out;
+  }
+
   // ── Avisos de la simulación ────────────────────────────────────────────────
 
   onDeath(p: Pig): void {
@@ -74,6 +97,7 @@ export class Director {
     if (!q.captive) return;
     q.captive = false;
     this.rescued++;
+    for (const s of this.b.structures) if (!s.dead && s.prop === 'jaula' && Math.hypot(s.x - q.pos.x, s.z - q.pos.z) < 1.2) damageStructure(this.b, s, 999, by.id);
     this.b.emit({ t: 'rescate', pig: q.id });
     this.b.emit({ t: 'voz', pig: q.id, cat: 'rescate' });
     if (q.team !== by.team) {
@@ -120,6 +144,7 @@ export class Director {
       }
       if (again) this.refresh();
     }
+    this.hurry();
     if (b.rng.chance(b.opt.crateRate)) this.dropCrate();
     this.sudden();
     for (let i = this.respawn.length - 1; i >= 0; i--) {
@@ -130,6 +155,18 @@ export class Director {
       const s = spots.length ? b.rng.pick(spots) : b.randomLand() ?? { x: 0, z: 0 };
       b.addPig(b.teams[r.pig.team]!, { cls: r.pig.cls, name: r.pig.name, trait: r.pig.trait, x: s.x, z: s.z, yaw: r.pig.yaw, chute: true, ref: r.pig.ref });
     }
+  }
+
+  /** Oleadas que aún están por venir, en orden de llegada. */
+  private waves(): Trigger[] {
+    const at = (t: Trigger): number => (t.when.on === 'ronda' ? t.when.n * 1000 : t.when.on === 'turno' ? t.when.n * 400 : Infinity);
+    return this.triggers.filter((t) => !t.done && at(t) < Infinity && t.run.some((r) => r.do === 'refuerzos')).sort((x, y) => at(x) - at(y));
+  }
+  /** Si no queda nadie enfrente, la siguiente oleada no se hace esperar. */
+  private hurry(): void {
+    if (this.b.opt.mode !== 'mision' || this.b.pigs.some((p) => !p.dead && !p.dying && !p.captive && this.b.teams[p.team]!.side !== 0)) return;
+    const t = this.waves()[0]; if (!t) return;
+    t.done = true; for (const d of t.run) this.run(d); this.refresh();
   }
 
   private modeStep(): void {
@@ -198,6 +235,7 @@ export class Director {
       case 'vida': return b.pigs.some((p) => p.tag === w.tag && p.hp < p.maxHp * w.below);
       case 'objetivo': return this.objectives.some((o) => o.id === w.id && o.state === 'hecho');
       case 'caja': return this.picked.has(w.tag);
+      case 'si': return w.fn(b);
     }
   }
 
@@ -250,7 +288,7 @@ export class Director {
         case 'eliminar': {
           const l = b.pigs.filter((p) => !p.captive && (o.tag ? p.tag === o.tag : o.side !== undefined ? b.teams[p.team]!.side === o.side : b.teams[p.team]!.side !== 0));
           o.need = l.length; o.have = l.filter((p) => p.dead).length;
-          done = l.length > 0 && o.have === l.length;
+          done = l.length > 0 && o.have === l.length && (!!o.tag || !this.waves().length);
           break;
         }
         case 'destruir': o.have = Math.min(o.need, this.tagged(o.tag).filter((s) => s.dead).length); done = o.have >= o.need; break;
@@ -315,6 +353,6 @@ export class Director {
 
   /** Quedan refuerzos u objetivos ocultos por llegar. */
   private pending(): boolean {
-    return this.objectives.some((o) => o.state === 'oculto' && this.triggers.some((t) => !t.done && t.run.some((r) => r.do === 'objetivo' && r.id === o.id)));
+    return this.waves().length > 0 || this.objectives.some((o) => o.state === 'oculto' && this.triggers.some((t) => !t.done && t.run.some((r) => r.do === 'objetivo' && r.id === o.id)));
   }
 }
