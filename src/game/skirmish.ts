@@ -59,12 +59,12 @@ export function teamSetups(s: SkirmishSetup): TeamSetup[] {
   return s.teams.map((t) => ({ nation: t.nation, control: t.control, difficulty: t.difficulty, side: t.side, pigs: TEMPLATES[t.squad].pigs.slice(0, s.pigs).map((cls) => ({ cls })) }));
 }
 
-export function skirmishSpec(s: SkirmishSetup, seed = (Math.random() * 1e9) | 0): BattleSpec {
+export function skirmishSpec(s: SkirmishSetup, seed = (Math.random() * 1e9) | 0): BattleSpec & { place: () => string } {
   const humans = s.teams.filter((t) => t.control === 'humano').length;
   const goal: Record<SkirmishMode, string> = { supervivencia: 'Que no quede ni un enemigo en pie.', muerte: `Primero que llegue a ${s.score} bajas.`, pocilga: `Primero que llegue a ${s.score} puntos en la loma.`, trufa: `Primero que entregue ${s.score} trufas.` };
   let name = '';
   return {
-    get title() { return name || 'Escaramuza'; }, sub: MODES[s.mode].name, quitText: 'Dejar la partida', goals: [goal[s.mode], ...(s.rounds ? [s.mode === 'supervivencia' ? `A partir de la ronda ${s.rounds}, muerte súbita.` : `Como mucho, ${s.rounds} rondas.`] : [])],
+    get title() { return name || 'Escaramuza'; }, place: () => name || 'Trufalia', sub: MODES[s.mode].name, quitText: 'Dejar la partida', goals: [goal[s.mode], ...(s.rounds ? [s.mode === 'supervivencia' ? `A partir de la ronda ${s.rounds}, muerte súbita.` : `Como mucho, ${s.rounds} rondas.`] : [])],
     make: () => {
       const map = generateMap(s.map, s.teams.length, s.mode); name = map.name;
       const opt: BattleOptions = { seed, mode: s.mode, turnTime: s.turnTime, crateRate: [0, 0.4, 0.85][s.crates]!, scoreToWin: s.score, bigHeads: settings.bigHeads, grace: humans > 1 ? 12 : 1e9, ...(s.rounds ? { maxRounds: s.rounds } : {}) };

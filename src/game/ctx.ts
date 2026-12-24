@@ -1,6 +1,7 @@
 import type { Sound } from '../audio/sound';
 import type { Stage } from '../render/stage';
 import type { Studio } from '../render/studio';
+import type { Feats } from './feats';
 import type { Input } from './input';
 
 /** Una pantalla del juego. */
@@ -16,4 +17,5 @@ export interface Ctx {
   readonly studio: Studio;
   readonly ui: HTMLElement;
   readonly sound: Sound;
+  readonly feats: Feats;
 }

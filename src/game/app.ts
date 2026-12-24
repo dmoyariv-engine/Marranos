@@ -2,24 +2,30 @@ import { Sound } from '../audio/sound';
 import type { NationId } from '../data/nations';
 import { Stage } from '../render/stage';
 import { Studio } from '../render/studio';
-import type { Battle } from '../sim/battle';
 import { Curtain } from '../ui/curtain';
 import { h } from '../ui/dom';
 import { Loading } from '../ui/overlays';
 import { arsenalPage } from '../ui/pages/arsenal';
 import { creditsPage } from '../ui/pages/credits';
+import { dailyPage, shareText } from '../ui/pages/daily';
+import { featsPage } from '../ui/pages/feats';
+import { newsPage } from '../ui/pages/newspaper';
 import { skirmishPage } from '../ui/pages/skirmish';
 import { titlePage } from '../ui/pages/title';
+import { copyText } from '../ui/widgets';
 import { BattleScreen, type BattleSpec } from './battleScreen';
+import type { Chronicle } from './chronicle';
 import type { Ctx, Scene } from './ctx';
+import { Feats } from './feats';
 import { Input } from './input';
 import { Menus, type Page } from './menus';
+import { battleNews } from './report';
 import { settings } from './settings';
-import { skirmishSpec, type SkirmishSetup } from './skirmish';
+import { dailySetup, saveDaily, skirmishSpec, streak, today, type DailyRecord, type SkirmishSetup } from './skirmish';
 
 /** Reparte el juego en pantallas y mueve el reloj. */
 export class App implements Ctx {
-  readonly stage: Stage; readonly input: Input; readonly studio: Studio; readonly ui: HTMLElement; readonly sound = new Sound();
+  readonly stage: Stage; readonly input: Input; readonly studio: Studio; readonly ui: HTMLElement; readonly sound = new Sound(); readonly feats: Feats;
   readonly curtain: Curtain;
   scene: Scene | null = null;
   private last = 0;
@@ -27,7 +33,7 @@ export class App implements Ctx {
   manual = false;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
-    this.ui = ui;
+    this.ui = ui; this.feats = new Feats(document.body, this.sound);
     this.stage = new Stage(canvas, settings.quality);
     this.input = new Input(canvas); this.studio = new Studio(this.stage.renderer); this.curtain = new Curtain(document.body);
     addEventListener('resize', () => this.stage.resize());
@@ -78,15 +84,15 @@ export class App implements Ctx {
   arsenal(): void { this.open(() => arsenalPage(this)); }
   credits(): void { this.open(() => creditsPage(this)); }
   campaign(): void { this.title(); }
-  daily(): void { this.title(); }
+  daily(): void { this.open(() => dailyPage(this)); }
   training(): void { this.title(); }
-  feats(): void { this.title(); }
+  trophies(): void { this.open(() => featsPage(this)); }
   get career(): { note: string } | null { return null; }
 
   // ── Batallas ───────────────────────────────────────────────────────────────
 
   /** Juega una batalla. `end` recibe la partida terminada; `quit`, si se abandona. */
-  battle(spec: BattleSpec, end: (b: Battle) => void, quit: () => void): void {
+  battle(spec: BattleSpec, end: (log: Chronicle) => void, quit: () => void): void {
     const again = (): void => this.battle(spec, end, quit);
     void this.curtain.through(() => {
       const s = new BattleScreen(this, spec, { end, restart: again, quit });
@@ -95,7 +101,25 @@ export class App implements Ctx {
     });
   }
 
-  playSkirmish(s: SkirmishSetup): void { this.battle(skirmishSpec(s), () => this.skirmish(), () => this.skirmish()); }
+  playSkirmish(s: SkirmishSetup): void {
+    const spec = skirmishSpec(s), again = (): void => this.playSkirmish(s), out = (): void => this.skirmish();
+    this.battle(spec, (log) => {
+      const me = s.teams.findIndex((t) => t.control === 'humano');
+      if (me >= 0 && log.won(s.teams[me]!.side) && s.teams.some((t) => t.control === 'ia' && t.difficulty === 3 && t.side !== s.teams[me]!.side)) this.feats.give('curtido');
+      this.open(() => newsPage(this, battleNews(log, { place: spec.place(), seed: log.b.opt.seed, buttons: [{ t: 'Revancha', go: again }, { t: 'Cambiar las reglas', cls: 'claro', go: out }, { t: 'A la portada', cls: 'claro', go: () => this.title() }] })));
+    }, out);
+  }
+
+  playDaily(): void {
+    const day = today(), { setup, seed } = dailySetup(day), spec = skirmishSpec(setup, seed), out = (): void => this.daily();
+    this.battle({ ...spec, title: spec.place(), sub: 'Batalla del día' }, (log) => {
+      const { b } = log, mine = b.pigs.filter((p) => p.team === 0), left = mine.filter((p) => !p.dead), rec: DailyRecord = { day, won: log.won(0), rounds: b.round, left: left.length, hp: Math.round(left.reduce((a, p) => a + p.hp, 0)) };
+      const best = saveDaily(rec), n = streak(); if (n >= 3) this.feats.give('diaria');
+      const text = shareText(rec, mine.length), say = h('small', { role: 'status' });
+      const box = h('div', { class: 'presume' }, h('b', null, rec.won ? (best ? 'Tu mejor resultado de hoy' : 'Hoy ya lo habías hecho mejor') : 'Mañana hay otra, y hoy se puede repetir'), h('pre', null, text), h('button', { class: 'btn claro peq', onclick: () => { void copyText(text).then((ok) => { say.textContent = ok ? 'Copiado.' : 'Tu navegador no deja copiar.'; this.sound.click(ok ? 'premio' : 'error'); }); } }, 'Copiar resultado'), say);
+      this.open(() => newsPage(this, battleNews(log, { place: spec.place(), seed, box, buttons: [{ t: rec.won ? 'Mejorarlo' : 'Otra vez', go: () => this.playDaily() }, { t: 'Volver', cls: 'claro', go: out }] })));
+    }, out);
+  }
 
   /** Algo se ha roto: se cuenta y se ofrece volver. */
   fail(e: unknown): void {

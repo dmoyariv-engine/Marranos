@@ -8,6 +8,7 @@ import { h, nextFrame } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { Loading, openHelp, openPause } from '../ui/overlays';
 import { WeaponMenu } from '../ui/weaponMenu';
+import { Chronicle } from './chronicle';
 import type { Ctx, Scene } from './ctx';
 import type { Action } from './input';
 import { Session } from './session';
@@ -27,14 +28,19 @@ export interface BattleSpec {
   coach?: (s: BattleScreen) => Coach;
   /** Pista musical. */
   music?: string;
+  /** No cuenta para los logros. */
+  unranked?: boolean;
 }
 
 const SLOTS: WeaponCat[] = ['cuerpo', 'fuego', 'lanzable', 'pesada', 'trampa', 'aire', 'apoyo'];
 const NO_DIR = 99;
+/** Sucesos tras los que puede haber un logro nuevo. */
+const MARK = new Set<GameEvent['t']>(['muere', 'dano', 'estructura', 'cura', 'caja', 'roba', 'fin']);
 
 /** Una batalla de principio a fin: carga, presentación, mandos y desenlace. */
 export class BattleScreen implements Scene {
   ses!: Session;
+  log!: Chronicle;
   hud!: Hud;
   private menu!: WeaponMenu;
   state: 'carga' | 'intro' | 'juego' | 'fin' = 'carga';
@@ -52,7 +58,7 @@ export class BattleScreen implements Scene {
   private readonly prompt = h('div', { class: 'pulsa oculto' }, 'Haz clic para tomar el mando');
   private gone = false;
 
-  constructor(readonly ctx: Ctx, readonly spec: BattleSpec, private readonly out: { end: (b: Battle) => void; restart: () => void; quit: () => void }) {}
+  constructor(readonly ctx: Ctx, readonly spec: BattleSpec, private readonly out: { end: (log: Chronicle) => void; restart: () => void; quit: () => void }) {}
 
   get b(): Battle { return this.ses.b; }
 
@@ -67,6 +73,7 @@ export class BattleScreen implements Scene {
     L.set(0.2, 'Clavando estacas'); await nextFrame();
     this.ses = new Session(ctx.stage, m.map, m.teams, m.opt);
     const { b, view } = this.ses, total = 6 + b.pigs.length * 2;
+    this.log = new Chronicle(b);
     let n = 0, t = performance.now();
     const breathe = async (): Promise<void> => { if (performance.now() - t > 24) { await nextFrame(); t = performance.now(); } };
     for (const w of view.build()) { n++; L.set(0.2 + (0.5 * n) / total, w); await breathe(); }
@@ -323,7 +330,8 @@ export class BattleScreen implements Scene {
 
   private on(e: GameEvent): void {
     const { b, view } = this.ses;
-    this.hud.on(e); this.ctx.sound.event(e, view); this.coach?.on(e);
+    this.log.on(e); this.hud.on(e); this.ctx.sound.event(e, view); this.coach?.on(e);
+    if (MARK.has(e.t) && !this.spec.unranked) this.ctx.feats.check(this.log, e.t === 'fin', b.teams.find((t) => t.control === 'humano')?.side ?? -1);
     switch (e.t) {
       case 'turno': case 'elige':
         this.aimKey = '';
@@ -346,7 +354,7 @@ export class BattleScreen implements Scene {
     this.hud.update(ses.paused ? 0 : dt, this.free);
     this.coach?.frame(dt);
     ctx.sound.frame(dt, ses.view);
-    if (this.state === 'fin') { this.endT += dt; if (this.endT > this.endAt && !this.gone) { this.gone = true; this.out.end(ses.b); } }
+    if (this.state === 'fin') { this.endT += dt; if (this.endT > this.endAt && !this.gone) { this.gone = true; this.out.end(this.log); } }
   }
 
   dispose(): void {

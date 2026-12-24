@@ -15,12 +15,24 @@ const STAND_IN: Partial<Record<WeaponId, string>> = {
   cura: 'caja_comida', mochila: 'mochila', traslado: 'avion', obus_largo: 'obus', obus_minas: 'mina', obus_mostaza: 'gas_mostaza', obus_fuego: 'ascua', obus_media: 'obus_gordo', obus_choque: 'obus', canon_tanque: 'obus', nido_ametralladora: 'clavo',
 };
 
+export interface Pose { act?: ActName; at?: number; weapon?: WeaponId; big?: boolean; aim?: number; sleep?: boolean; captive?: boolean; hurt?: boolean; x?: number; y?: number; z?: number; yaw?: number }
+
+/** Marrano congelado en una postura, listo para la foto. */
+export function posed(nation: NationId, cls: ClassId, seed: number, o: Pose = {}): PigActor {
+  const a = new PigActor(nation, cls, seed), H = 1 / 30, T = 1.6, at = o.at ?? 0.5;
+  const st: ActorState = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: o.aim ?? 0, state: 'pie', stateT: 1, onGround: true, speed: 0, weapon: o.weapon ?? 'pasar', poison: 0, sleep: o.sleep ? 2 : 0, panic: 0, burn: 0, hidden: false, jet: 0, dying: false, dead: false, captive: o.captive ?? false, carry: false, hp: o.hurt ? 12 : 50, maxHp: 50, bigHead: o.big ?? false };
+  let acted = false;
+  for (let t = 0; t < T; t += H) { if (o.act && !acted && t >= T - at) { a.play(o.act); acted = true; } a.update(st, { dt: H, time: t + 0.2 + seed * 0.7, active: !!o.weapon, charge: 0, charging: false }); }
+  a.group.traverse((m) => { m.castShadow = false; });
+  return a;
+}
+
 /** Fotografía los modelos del juego para iconos y retratos. */
 export class Studio {
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.PerspectiveCamera(26, 1, 0.05, 60);
   private readonly cache = new Map<string, string>();
-  private readonly rt = new Map<number, THREE.WebGLRenderTarget>();
+  private readonly rt = new Map<string, THREE.WebGLRenderTarget>();
 
   constructor(private readonly r: THREE.WebGLRenderer) {
     const key = new THREE.DirectionalLight('#fff0d8', 2.3), fill = new THREE.DirectionalLight('#bcd4ff', 0.55), rim = new THREE.DirectionalLight('#ffd9b0', 1.1);
@@ -28,28 +40,28 @@ export class Studio {
     this.scene.add(key, fill, rim, new THREE.HemisphereLight('#fff6ea', '#a98a78', 1.05));
   }
 
-  private target(px: number): THREE.WebGLRenderTarget {
-    let t = this.rt.get(px);
-    if (!t) { t = new THREE.WebGLRenderTarget(px, px, { samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace }); this.rt.set(px, t); }
+  private target(w: number, h: number): THREE.WebGLRenderTarget {
+    const k = `${w}x${h}`; let t = this.rt.get(k);
+    if (!t) { t = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace }); this.rt.set(k, t); }
     return t;
   }
 
   /** Dibuja un objeto encuadrado y lo devuelve en un lienzo con fondo transparente. */
-  private shoot(o: THREE.Object3D, px: number, frame: (cam: THREE.PerspectiveCamera, box: THREE.Box3) => void): HTMLCanvasElement {
-    const { r, scene, cam } = this, t = this.target(px);
-    scene.add(o); o.updateMatrixWorld(true);
+  shoot(o: THREE.Object3D, px: number, frame: (cam: THREE.PerspectiveCamera, box: THREE.Box3) => void, py = px): HTMLCanvasElement {
+    const { r, scene, cam } = this, t = this.target(px, py);
+    scene.add(o); o.updateMatrixWorld(true); cam.aspect = px / py; cam.up.set(0, 1, 0);
     frame(cam, new THREE.Box3().setFromObject(o)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const old = r.getRenderTarget(), col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(), sh = r.shadowMap.autoUpdate, auto = r.autoClear;
     r.shadowMap.autoUpdate = false; r.autoClear = true;
     r.setRenderTarget(t); r.setClearColor(0, 0); r.clear(); r.render(scene, cam);
-    const buf = new Uint8Array(px * px * 4);
-    r.readRenderTargetPixels(t, 0, 0, px, px, buf);
+    const buf = new Uint8Array(px * py * 4);
+    r.readRenderTargetPixels(t, 0, 0, px, py, buf);
     r.setRenderTarget(old); r.setClearColor(col, al); r.shadowMap.autoUpdate = sh; r.autoClear = auto;
     scene.remove(o);
-    const cv = document.createElement('canvas'); cv.width = cv.height = px;
-    const g = cv.getContext('2d')!, img = g.createImageData(px, px), D = img.data;
-    for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
-      const s = ((px - 1 - y) * px + x) * 4, d = (y * px + x) * 4, a = buf[s + 3]!, k = a > 0 ? 255 / a : 0;
+    const cv = document.createElement('canvas'); cv.width = px; cv.height = py;
+    const g = cv.getContext('2d')!, img = g.createImageData(px, py), D = img.data;
+    for (let y = 0; y < py; y++) for (let x = 0; x < px; x++) {
+      const s = ((py - 1 - y) * px + x) * 4, d = (y * px + x) * 4, a = buf[s + 3]!, k = a > 0 ? 255 / a : 0;
       D[d] = Math.min(255, buf[s]! * k); D[d + 1] = Math.min(255, buf[s + 1]! * k); D[d + 2] = Math.min(255, buf[s + 2]! * k); D[d + 3] = a;
     }
     g.putImageData(img, 0, 0);
@@ -125,11 +137,7 @@ export class Studio {
   pig(nation: NationId, cls: ClassId, seed = 3, o: { full?: boolean; act?: ActName; at?: number; weapon?: WeaponId; yaw?: number; px?: number; big?: boolean } = {}): string {
     const px = o.px ?? 160, k = `p:${nation}:${cls}:${seed % 7}:${o.full ? 1 : 0}:${o.act ?? ''}:${o.weapon ?? ''}:${o.yaw ?? ''}:${px}:${o.big ? 1 : 0}`, hit = this.cache.get(k);
     if (hit) return hit;
-    const a = new PigActor(nation, cls, seed), H = 1 / 30, T = 1.6, at = o.at ?? 0.5;
-    const st: ActorState = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, state: 'pie', stateT: 1, onGround: true, speed: 0, weapon: o.weapon ?? 'pasar', poison: 0, sleep: 0, panic: 0, burn: 0, hidden: false, jet: 0, dying: false, dead: false, captive: false, carry: false, hp: 50, maxHp: 50, bigHead: o.big ?? false };
-    let acted = false;
-    for (let t = 0; t < T; t += H) { if (o.act && !acted && t >= T - at) { a.play(o.act); acted = true; } a.update(st, { dt: H, time: t + 0.2, active: !!o.weapon, charge: 0, charging: false }); }
-    a.group.traverse((m) => { m.castShadow = false; });
+    const a = posed(nation, cls, seed, o);
     const url = this.shoot(a.group, px, (cam) => {
       const yaw = o.yaw ?? 0.42, d = o.full ? 4.3 : 2.35, y = o.full ? 0.82 : 1.13;
       cam.fov = 26; cam.position.set(Math.sin(yaw) * -d, y + (o.full ? 0.42 : 0.16), -Math.cos(yaw) * d); cam.lookAt(0, y, 0);

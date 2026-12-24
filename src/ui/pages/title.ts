@@ -25,7 +25,7 @@ export function titlePage(app: App): Page {
   const c = app.career, main = sign(c ? 'Seguir la campaña' : 'Campaña', 'bandera', () => app.campaign(), 'roja', c ? c.note : '');
   const el = h('main', { class: 'portada' },
     h('div', { class: 'lateral' }, logo(), h('ul', { class: 'cadena' },
-      main, sign('Escaramuza', 'gente', () => app.skirmish()), sign('Batalla del día', 'reloj', () => app.daily()), sign('Instrucción', 'medalla', () => app.training()), sign('Arsenal', 'libro', () => app.arsenal()), sign('Logros', 'trofeo', () => app.feats()))),
+      main, sign('Escaramuza', 'gente', () => app.skirmish()), sign('Batalla del día', 'reloj', () => app.daily()), sign('Instrucción', 'medalla', () => app.training()), sign('Arsenal', 'libro', () => app.arsenal()), sign('Logros', 'trofeo', () => app.trophies()))),
     h('div', { class: 'esquina' }, h('button', { class: 'btn claro peq', onclick: () => { app.sound.click('abre'); openOptions(app); } }, icon('engranaje'), 'Opciones'), h('button', { class: 'btn claro peq', onclick: go(() => app.credits()) }, 'Créditos')));
   return { el, back: () => undefined, focus: main.querySelector('button'), scenic: true };
 }
