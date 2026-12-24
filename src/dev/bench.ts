@@ -7,6 +7,13 @@ import { Battle } from '../sim/battle';
 import { GrassView } from '../render/grass';
 import { G_UNI, type QualityId } from '../render/gfx';
 import { propMaterial } from '../render/kit';
+import type { ClassId } from '../data/classes';
+import type { NationId } from '../data/nations';
+import { WEAPON_IDS, type WeaponId } from '../data/weapons';
+import { itemMesh, objectItem, OBJECT_IDS, weaponItem } from '../render/items';
+import { pigGeometry } from '../render/pig/body';
+import { pigMaterial, pigUniforms } from '../render/pig/material';
+import { makeRig } from '../render/pig/rig';
 import { propModel, variants } from '../render/propModels';
 import { PropsView } from '../render/propsView';
 import { Stage } from '../render/stage';
@@ -20,7 +27,7 @@ const stage = new Stage(document.querySelector('canvas')!, (q.get('q') ?? 'alta'
 stage.adaptive = false;
 
 /** Dibuja objetos sueltos en una lámina de casillas. */
-function sheet(items: { name: string; make: () => THREE.Object3D }[], cols: number): void {
+function sheet(items: { name: string; make: () => THREE.Object3D }[], cols: number, fixed?: THREE.Box3): void {
   const { renderer } = stage;
   const scene = new THREE.Scene();
   stage.setSky(q.get('cielo') ?? 'manana', false);
@@ -42,7 +49,7 @@ function sheet(items: { name: string; make: () => THREE.Object3D }[], cols: numb
     const o = it.make();
     o.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = m.receiveShadow = true; } });
     scene.add(o);
-    const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+    const b = fixed ?? new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
     const yaw = num('yaw', 0.6), pitch = num('pitch', 0.32), d = (r / Math.sin((15 * Math.PI) / 180)) * num('fit', 1.02);
     cam.position.set(c.x + Math.sin(yaw) * Math.cos(pitch) * d, c.y + Math.sin(pitch) * d, c.z + Math.cos(yaw) * Math.cos(pitch) * d);
     cam.lookAt(c);
@@ -60,7 +67,34 @@ function sheet(items: { name: string; make: () => THREE.Object3D }[], cols: numb
   });
 }
 
-if (q.has('props')) {
+if (q.has('pigs')) {
+  // ?pigs=espana:recluta,britania:artillero
+  const t0 = performance.now();
+  const items = q.get('pigs')!.split(',').map((s) => {
+    const [n, c] = s.split(':') as [NationId, ClassId];
+    const geo = pigGeometry(n, c);
+    return {
+      name: `${s} · ${(geo.index!.count / 3) | 0}`,
+      make: () => {
+        const rig = makeRig(), m = new THREE.SkinnedMesh(geo, pigMaterial(pigUniforms()));
+        m.add(rig.bones[0]!); m.bind(rig.skeleton, new THREE.Matrix4());
+        rig.bones[30]!.scale.setScalar(q.has('venda') ? 1 : 0.0001);
+        rig.bones[12]!.rotation.x = rig.bones[13]!.rotation.x = num('lid', 0.95);
+        const g = new THREE.Group(); g.add(m); g.updateMatrixWorld(true);
+        return g;
+      },
+    };
+  });
+  console.log(`marranos ${(performance.now() - t0) | 0} ms`);
+  sheet(items, num('cols', 4), new THREE.Box3(new THREE.Vector3(-0.5, 0, -0.45), new THREE.Vector3(0.5, 1.6, 0.45)));
+  requestAnimationFrame(() => requestAnimationFrame(done));
+} else if (q.has('armas') || q.has('cosas')) {
+  const W = q.has('armas');
+  const ids = W ? (WEAPON_IDS.filter((w) => weaponItem(w)) as string[]) : OBJECT_IDS;
+  const from = num('desde', 0);
+  sheet(ids.slice(from, from + num('n', 36)).map((id) => { const it = W ? weaponItem(id as WeaponId)! : objectItem(id); return { name: `${id} · ${(it.geo.index!.count / 3) | 0}`, make: () => { const g = new THREE.Group(); g.add(itemMesh(it)); return g; } }; }), num('cols', 6));
+  requestAnimationFrame(() => requestAnimationFrame(done));
+} else if (q.has('props')) {
   const list = (q.get('props') === 'todos' ? Object.keys(PROPS) : q.get('props')!.split(',')) as PropId[];
   const from = num('desde', 0), items = list.slice(from, from + num('n', 99)).flatMap((id) => Array.from({ length: q.has('var') ? variants(id) : 1 }, (_, v) => ({
     name: `${id}${v ? ` ${v}` : ''} · ${(propModel(id, v).geo.index!.count / 3) | 0}`,

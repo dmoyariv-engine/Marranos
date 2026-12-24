@@ -48,6 +48,8 @@ export type P3 = readonly [number, number, number];
  * Atributo `aFx`: x = cuánto lo mueve el viento, y = cuánto brilla.
  */
 export class Kit {
+  /** Divide los segmentos de las piezas redondas, para las versiones lejanas. */
+  static lod = 1;
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
@@ -131,6 +133,7 @@ export class Kit {
 
   /** Superficie de revolución. `smooth`: sin aristas entre tramos. */
   lathe(pts: readonly (readonly [number, number])[], seg = 12, smooth = false, squash = 1): this {
+    if (Kit.lod > 1 && seg > 7) seg = Math.max(6, Math.round(seg / Kit.lod));
     const nrm = pts.slice(1).map((p, i) => {
       const q = pts[i]!, dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1;
       return [dy / l, -dx / l] as const;
@@ -164,6 +167,7 @@ export class Kit {
   }
   cone(r: number, h: number, seg = 12): this { return this.lathe([[0, 0], [r * 0.92, 0], [r, h * 0.05], [0, h]], seg); }
   tubeRing(R: number, r: number, seg = 16, sides = 6): this {
+    if (Kit.lod > 1) { seg = Math.max(7, Math.round(seg / Kit.lod)); sides = Math.max(3, Math.round(sides / Kit.lod)); }
     const f = this.pos.length / 3;
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
@@ -179,6 +183,7 @@ export class Kit {
 
   /** Elipsoide liso. */
   ball(rx: number, ry = rx, rz = rx, detail = 2): this {
+    if (Kit.lod > 1) detail = Math.max(0, detail - 1);
     const { v, f } = ico(detail);
     const b = this.pos.length / 3;
     for (let i = 0; i < v.length; i += 3) this.v(v[i]! * rx, v[i + 1]! * ry, v[i + 2]! * rz, v[i]! / rx, v[i + 1]! / ry, v[i + 2]! / rz);
@@ -188,6 +193,7 @@ export class Kit {
 
   /** Bulto irregular: follaje, rocas, humo sólido. `flat` lo deja facetado. */
   blob(rx: number, ry: number, rz: number, rough = 0.2, freq = 1.6, detail = 2, o: { flat?: boolean; top?: string; floor?: number } = {}): this {
+    if (Kit.lod > 1) detail = Math.max(1, detail - 1);
     const { v, f } = ico(detail);
     const s = this.rng.range(0, 90);
     const p: number[] = [];
@@ -233,6 +239,7 @@ export class Kit {
 
   /** Tubo por una lista de puntos. */
   tube(pts: readonly P3[], r0: number, r1 = r0, sides = 6, swayTip = 0): this {
+    if (Kit.lod > 1) sides = Math.max(3, Math.round(sides / Kit.lod));
     const b = this.pos.length / 3, w = sides + 1;
     const P = pts.map((p) => new THREE.Vector3(...p));
     const up = new THREE.Vector3(0, 0, 1), side = new THREE.Vector3(), dir = new THREE.Vector3(), up2 = new THREE.Vector3();
@@ -319,6 +326,9 @@ export class Kit {
   }
 
   get tris(): number { return this.idx.length / 3; }
+
+  /** Listas en crudo, para montar las piezas sobre un esqueleto. */
+  raw(): { pos: number[]; nor: number[]; col: number[]; fx: number[]; idx: number[] } { return { pos: this.pos, nor: this.nor, col: this.col, fx: this.fx, idx: this.idx }; }
 
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
