@@ -77,6 +77,33 @@ const pigFace = (k: Kit, r: number, col: string): void => {
     k.color(col, 0.95).in(s * r * 0.62, r * 0.78, 0, 0.35, 0, -s * 0.55, () => k.lathe([[r * 0.34, 0], [r * 0.22, r * 0.34], [0, r * 0.62]], 7, true, 0.42));
   }
 };
+/** La trufa: piel de verrugas en punta y un tajo que deja ver la carne veteada. */
+function truffle(k: Kit): void {
+  const R: P3 = [6.7, 4.7, 6.3], Y = 3.3, n: P3 = [-0.42, 0.2, 0.885], cut = 5.35, N = Math.round(330 / Kit.lod);
+  k.color('#2a1c18').in(0, Y, 0, 0, 0, 0, () => k.blob(R[0], R[1], R[2], 0.07, 1.6, Kit.lod > 1 ? 3 : 4));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (2 * (i + 0.5)) / N; if (y < -0.72) continue;
+    const a = i * 2.399963, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    // Normal del elipsoide, para que cada verruga salga recta de la piel.
+    let nx = x / R[0], ny = y / R[1], nz = z / R[2]; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const s = k.rng.range(0.82, 1.2) * Math.sqrt(330 / N);
+    k.color(k.rng.pick(['#4a332b', '#3d2a24', '#573c31', '#442f29']), k.rng.range(0.9, 1.15)).in(x * R[0] * 0.965, Y + y * R[1] * 0.965, z * R[2] * 0.965, Math.acos(ny), Math.atan2(nx, nz), 0, () => k.in(0, 0, 0, 0, k.rng.range(0, 2), 0, () => k.lathe([[0.84 * s, 0], [0.5 * s, 0.33 * s], [0.12 * s, 0.52 * s], [0, 0.54 * s]], k.rng.int(5, 6))));
+  }
+  const d = cut + n[1] * Y; k.slice(n, d, '#8a6552');
+  // Vetas claras sobre el corte: líneas que serpentean y se ramifican.
+  const c: P3 = [n[0] * d, n[1] * d, n[2] * d], u: P3 = [n[2] / Math.hypot(n[0], n[2]), 0, -n[0] / Math.hypot(n[0], n[2])], w: P3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const at = (p: number, q: number): P3 => { const h = 0.03; return [c[0] + u[0] * p + w[0] * q + n[0] * h, c[1] + u[1] * p + w[1] * q + n[1] * h, c[2] + u[2] * p + w[2] * q + n[2] * h]; };
+  const inside = (p: number, q: number): boolean => { const v = at(p, q); return (v[0] / R[0]) ** 2 + ((v[1] - Y) / R[1]) ** 2 + (v[2] / R[2]) ** 2 < 0.9; };
+  // El centro del corte cae donde el eje de la trufa atraviesa el plano, no a sus pies.
+  const mid = cut - 0, cp = (n[0] * mid - c[0]) * u[0] + (Y + n[1] * mid - c[1]) * u[1] + (n[2] * mid - c[2]) * u[2], cq = (n[0] * mid - c[0]) * w[0] + (Y + n[1] * mid - c[1]) * w[1] + (n[2] * mid - c[2]) * w[2];
+  for (let i = 0; i < 70; i++) {
+    const a = i * 2.4, e = Math.sqrt((i + 0.5) / 70) * 3.9;
+    let p = cp + Math.cos(a) * e, q = cq + Math.sin(a) * e * 0.8, t = k.rng.range(0, 6.28); const l: P3[] = [];
+    for (let j = 0; j < 11; j++) { if (!inside(p, q)) break; l.push(at(p, q)); t += k.rng.range(-0.95, 0.95); p += Math.cos(t) * 0.2; q += Math.sin(t) * 0.2; }
+    if (l.length > 3) k.color('#e9d3b4').tube(l, k.rng.range(0.035, 0.08), 0.015, 4);
+  }
+}
+
 const tent = (k: Kit, hx: number, hz: number, h: number, rise: number, a: string, b: string, stripes = 6): void => {
   const w = (hx * 2) / stripes;
   for (let i = 0; i < stripes; i++) {
@@ -351,7 +378,7 @@ const M: Record<PropId, Fn> = {
     k.color(C.stone).box(3.2, 0.5, 3.2, 0.08); k.in(0, 0.5, 0, 0, 0, 0, () => k.box(2.5, 0.42, 2.5, 0.06)); k.color('#8d3a2b').in(0, 2.25, 0, 0, 0, 0.12, () => { k.lathe([[0.12, -1.3], [0.75, -1.05], [1.12, -0.35], [1.02, 0.4], [0.55, 1.15], [0.28, 1.8], [0.25, 2.3]], 16, true); k.color('#ecd8b4').lathe([[0.3, 1.62], [0.27, 2.32]], 12); k.color('#d8b98a').in(0, 2.32, 0, 0, 0, 0, () => k.lathe([[0.27, 0], [0.33, 0.12], [0.24, 0.42], [0, 0.46]], 12)); k.color('#f0dfc0').in(0.12, -0.35, 0.72, 0, 0, 0, () => k.ball(0.72, 0.85, 0.45)); k.color('#c4574a').in(0.12, -0.35, 0.86, 0, 0, 0, () => k.ball(0.55, 0.66, 0.36)); k.color('#f3ead6').in(0.12, -0.35, 1.1, 0, 0, 0, () => k.ball(0.16, 0.18, 0.16, 1)); });
     k.color(C.gold).in(0, 0.58, 1.28, 0, 0, 0, () => k.box(1.5, 0.3, 0.06, 0.02));
   },
-  gran_trufa: (k) => { k.color('#3a2a26').in(0, 3.1, 0, 0, 0, 0, () => k.blob(7.2, 4.6, 6.8, 0.12, 2.2, 4, { top: '#5a4238' })); for (let i = 0; i < 40; i++) { const a = i * 2.4, e = 0.15 + (i % 7) * 0.17, r = Math.cos(e); k.color('#4d3830').in(Math.cos(a) * 7 * r, 3.1 + Math.sin(e) * 4.5, Math.sin(a) * 6.6 * r, 0, 0, 0, () => k.blob(0.75, 0.6, 0.75, 0.3, 2, 1)); } },
+  gran_trufa: (k) => truffle(k),
   // ── Militar ────────────────────────────────────────────────────────────────
   tienda: (k, v) => tent(k, 1.6, 1.3, 0.55, 1.25, v % 2 ? '#7f7d4c' : '#8a7a50', v % 2 ? '#8d8b57' : '#98885c', 4),
   tienda_medica: (k) => { tent(k, 2.2, 1.7, 1.2, 1.3, '#ece8dc', '#e2ddce', 6); for (const s of [1, -1]) k.in(0, 1.75, s * 0.98, -s * 0.65, 0, 0, () => { k.color('#3f9a5f').in(0, -0.35, 0, 0, 0, 0, () => k.box(0.24, 0.8, 0.12, 0.03)); k.in(0, -0.07, 0, 0, 0, 0, () => k.box(0.8, 0.24, 0.12, 0.03)); }); k.color('#5a4a3a').in(2.24, 0, 0, 0, 0, 0, () => k.box(0.06, 1.2, 0.95, 0.02)); },

@@ -106,7 +106,8 @@ export class Hud {
     this.bubbles.get(p.id)?.el.remove();
     const el = h('div', { class: 'bocadillo' }, h('div', null, text));
     this.world.append(el);
-    this.bubbles.set(p.id, { el, x: 0, y: 0, z: 0, t: 0, pig: p.id, life: 1.5 + text.length * 0.045 });
+    const mine = p.id === this.s.b.active && this.s.human;
+    this.bubbles.set(p.id, { el, x: 0, y: 0, z: 0, t: 0, pig: p.id, life: (mine ? 1.1 : 1.5) + text.length * (mine ? 0.032 : 0.045) });
   }
 
   /** Aviso breve en el centro. */
@@ -317,7 +318,7 @@ export class Hud {
     for (const [id, f] of this.bubbles) {
       f.t += dt;
       const p = this.s.b.pigs[id]!;
-      if (f.t > f.life || (p.dead && f.t > 0.4)) { f.el.remove(); this.bubbles.delete(id); continue; }
+      if (f.t > f.life || (p.dead && f.t > 0.4) || (id === this.s.b.active && this.s.b.charging)) { f.el.remove(); this.bubbles.delete(id); continue; }
       const a = view.posOf(id), q = view.project(a.x, a.y + (p.vehicle >= 0 ? 3 : p.bigHead ? 2.2 : 1.8), a.z, this.p), m = 138 * k;
       f.el.style.transform = `translate(${(clamp(q.x, m, w - m) / k).toFixed(1)}px, ${(Math.max(120 * k, q.y) / k).toFixed(1)}px)`; f.el.style.visibility = q.on ? '' : 'hidden';
     }

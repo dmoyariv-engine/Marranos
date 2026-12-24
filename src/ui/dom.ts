@@ -72,6 +72,8 @@ export function sausage(links: number): { el: HTMLElement; set: (k: number, low?
 }
 
 export const clear = (el: Element): void => { el.replaceChildren(); };
+/** Añade hijos saltándose los vacíos. */
+export const add = (el: Element, ...kids: Kid[]): void => put(el, kids);
 /** Espera a que el navegador pinte. */
 export const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 export const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });

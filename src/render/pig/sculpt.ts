@@ -122,7 +122,8 @@ export interface MeshOpt {
 export function mesh(prims: readonly Prim[], o: MeshOpt): Skin {
   const base = field(prims);
   const f: Field = o.clip ? (x, y, z) => Math.max(base(x, y, z), o.clip!(x, y, z)) : base;
-  const { lo, hi } = o, h = o.h * LOD.k;
+  // La rejilla gruesa necesita más margen: si no, se come lo que roza el borde de la caja.
+  const h = o.h * LOD.k, pad = LOD.k > 1 ? h : 0, lo = o.lo.map((v) => v - pad) as unknown as V3, hi = o.hi.map((v) => v + pad) as unknown as V3;
   const nx = Math.ceil((hi[0] - lo[0]) / h) + 1, ny = Math.ceil((hi[1] - lo[1]) / h) + 1, nz = Math.ceil((hi[2] - lo[2]) / h) + 1;
   const g = new Float32Array(nx * ny * nz);
   for (let k = 0, q = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, q++) g[q] = f(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);

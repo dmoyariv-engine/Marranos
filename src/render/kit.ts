@@ -99,6 +99,18 @@ export class Kit {
     return this.pos.length / 3 - 1;
   }
 
+  /** Corta de un tajo todo lo hecho hasta ahora: lo que asoma del plano se aplasta contra él. */
+  slice(n: P3, d: number, hex: string): this {
+    const { pos: p, nor, col } = this; tmpC.set(hex);
+    for (let i = 0; i < p.length; i += 3) {
+      const o = p[i]! * n[0] + p[i + 1]! * n[1] + p[i + 2]! * n[2] - d;
+      if (o <= 0) continue;
+      for (let a = 0; a < 3; a++) { p[i + a] = p[i + a]! - n[a]! * o; nor[i + a] = n[a]!; }
+      col[i] = tmpC.r; col[i + 1] = tmpC.g; col[i + 2] = tmpC.b;
+    }
+    return this;
+  }
+
   // ── Piezas ─────────────────────────────────────────────────────────────────
 
   /** Caja con cantos matados, apoyada en su base (y = 0) y centrada en planta. */

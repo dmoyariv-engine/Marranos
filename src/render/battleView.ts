@@ -54,6 +54,8 @@ export class BattleView {
   help: AimHelp = 'parcial';
   /** Marrano bajo la lupa de la interfaz. */
   onThunder: (() => void) | null = null;
+  /** Fuera de la partida (portada): decide a quién mira cada uno. */
+  gaze: ((id: number) => THREE.Vector3 | null) | null = null;
 
   constructor(readonly stage: Stage, readonly b: Battle) {
     const biome = BIOMES[b.map.biome as BiomeId], q = stage.q;
@@ -306,6 +308,7 @@ export class BattleView {
       if (on) a.target = null; else if (focus && focus.distanceToSquared(v0.set(pos.x, pos.y, pos.z)) < 3600) a.target = (a.target ?? new THREE.Vector3()).copy(focus);
       else if (active && dist2(pos.x, pos.z, active.pos.x, active.pos.z) < 22) a.target = (a.target ?? new THREE.Vector3()).set(active.pos.x, active.pos.y + 1, active.pos.z);
       else a.target = null;
+      if (this.gaze) a.target = this.gaze(p.id);
       if (s.dying >= 0) { s.dying += dt; a.inflate = clamp((s.dying - 1.15) / 0.5, 0, 1); }
       a.update(s.s, {
         dt, time, active: on && (b.phase === 'control' || b.phase === 'accion' || (b.phase === 'inicio' && b.turn > 0)), charge: on ? b.charge : 0, charging: on && b.charging, camera: cam,
@@ -313,6 +316,14 @@ export class BattleView {
         seat: car ? { x: car.v.seatPos.x, y: car.v.seatPos.y, z: car.v.seatPos.z, yaw: b.vehicles[p.vehicle]!.turret, pitch: b.vehicles[p.vehicle]!.gun } : null,
       });
       if (on && hideActive) a.group.visible = false;
+      // Quien se cruza entre la cámara y el que juega se vuelve transparente.
+      let fade = 1;
+      if (!on && this.rig.shot.k === 'cerdo' && active) {
+        const q = this.posOf(active.id), dx = q.x - cam.x, dy = q.y + 1.1 - cam.y, dz = q.z - cam.z, l2 = dx * dx + dy * dy + dz * dz || 1, px = pos.x - cam.x, py = pos.y + 0.8 - cam.y, pz = pos.z - cam.z, u = clamp((px * dx + py * dy + pz * dz) / l2, 0, 1);
+        const d = Math.hypot(px - dx * u, (py - dy * u) * 0.7, pz - dz * u);
+        if (u < 0.88) fade = clamp((d - 0.35) / 0.55, 0.12, 1);
+      }
+      a.uni.uFade.value += (fade - a.uni.uFade.value) * Math.min(1, dt * 10); if (fade === 1 && a.uni.uFade.value > 0.98) a.uni.uFade.value = 1;
       this.status(s, dt);
     }
     this.objects.update(dt, alpha, time);

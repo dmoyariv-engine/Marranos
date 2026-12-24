@@ -1,11 +1,10 @@
-import * as THREE from 'three';
 import { TAU } from '../core/math';
 import { BIOMES, type BiomeId } from '../data/biomes';
 import { CLASSES } from '../data/classes';
 import { NATIONS } from '../data/nations';
 import type { Battle } from '../sim/battle';
-import { Surf } from '../sim/terrain';
 import { GLYPH } from './badges';
+import { paintMap } from './mapPaint';
 
 const N = 192;
 /** Mapa redondo de la esquina, girado hacia donde mira la cámara. */
@@ -24,26 +23,9 @@ export class Radar {
     this.range = Math.min(40, b.terrain.half * 0.8);
   }
 
-  /** Fotografía el terreno desde arriba, con relieve y agua. */
   private paint(): void {
-    const { b } = this, t = b.terrain, bio = BIOMES[b.map.biome as BiomeId], g = this.map.getContext('2d')!, img = g.createImageData(N, N), D = img.data, c = new THREE.Color();
-    const fall: Record<number, string> = { [Surf.Hierba]: '#8aa04a', [Surf.Seca]: '#c4ac5c', [Surf.Tierra]: '#94694a', [Surf.Arena]: '#e6cc98', [Surf.Roca]: '#a39c92', [Surf.Nieve]: '#eef3f8', [Surf.Hielo]: '#b4dcec', [Surf.Barro]: '#5f4c36', [Surf.Camino]: '#c8aa80', [Surf.Ceniza]: '#57504f' };
-    const pal = new Map<number, [number, number, number]>();
-    const rgb = (hex: string): [number, number, number] => { c.set(hex).convertLinearToSRGB(); return [c.r * 255, c.g * 255, c.b * 255]; };
-    const deep = rgb(b.map.waterKind === 'lava' ? '#b5380c' : bio.water.deep), shal = rgb(b.map.waterKind === 'lava' ? '#ff8a24' : bio.water.shallow);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = ((i + 0.5) / N) * t.size - t.half, z = ((j + 0.5) / N) * t.size - t.half, y = t.heightAt(x, z), k = (j * N + i) * 4, s = t.surfAt(x, z);
-      if (!pal.has(s)) pal.set(s, rgb((bio.colors as Record<number, string>)[s] ?? fall[s]!));
-      let q = pal.get(s)!, l = 1 + (t.heightAt(x - 0.8, z - 0.8) - t.heightAt(x + 0.8, z + 0.8)) * 0.16 + y * 0.012;
-      const w = t.water - y;
-      if (w > 0.02) { const u = Math.min(1, w / 2.2); q = [shal[0] + (deep[0] - shal[0]) * u, shal[1] + (deep[1] - shal[1]) * u, shal[2] + (deep[2] - shal[2]) * u]; l = 1; }
-      const edge = t.edge === 'vacio' && y < t.water - 4 ? 0 : 255;
-      D[k] = q[0] * l; D[k + 1] = q[1] * l; D[k + 2] = q[2] * l; D[k + 3] = edge;
-    }
-    g.putImageData(img, 0, 0);
-    g.save(); g.scale(N / t.size, N / t.size); g.translate(t.half, t.half);
-    for (const s of b.structures) if (!s.dead) { const r = Math.max(0.7, b.solids ? 1.1 * s.scale : 1); g.fillStyle = s.maxHp > 90 ? '#7a4634' : 'rgba(60,46,40,.55)'; g.save(); g.translate(s.x, s.z); g.rotate(-s.yaw); const w = s.maxHp > 90 ? 2.3 : r * 0.6; g.fillRect(-w, -w, w * 2, w * 2); g.restore(); }
-    g.restore();
+    const { b } = this, t = b.terrain;
+    paintMap(this.map, t, b.map.biome, b.map.waterKind, b.structures.filter((s) => !s.dead).map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, scale: s.scale, hp: s.maxHp })));
     this.version = t.version;
   }
 
