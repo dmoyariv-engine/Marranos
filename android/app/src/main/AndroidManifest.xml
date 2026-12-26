@@ -37,13 +37,6 @@
         </provider>
     </application>
 
-    <!-- Para encontrar la voz instalada en el móvil -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-    </queries>
-
     <!-- Permissions -->
 
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />

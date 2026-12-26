@@ -62,4 +62,4 @@ npm run android                          # compila el juego y lo copia a la app
 cd android && ./gradlew assembleRelease  # deja un APK sin firmar en app/build/outputs/apk/release
 ```
 
-El APK se firma aparte con `apksigner`; la clave no está en el repositorio. Las voces salen del sintetizador del móvil (`Voice.java`), porque el navegador interno de Android no las trae. El identificador `com.trufalia.prueba` es provisional: hay que elegir el definitivo antes de subirla a una tienda, porque después no se puede cambiar.
+El APK se firma aparte con `apksigner`; la clave no está en el repositorio. El identificador `com.trufalia.prueba` es provisional: hay que elegir el definitivo antes de subirla a una tienda, porque después no se puede cambiar.

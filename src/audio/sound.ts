@@ -1,6 +1,6 @@
 import { clamp, clamp01 } from '../core/math';
 import { hashString, Rng } from '../core/rng';
-import { NATIONS, type NationId } from '../data/nations';
+import { type NationId } from '../data/nations';
 import { prop } from '../data/props';
 import { weapon, type WeaponId } from '../data/weapons';
 import { onSetting, settings } from '../game/settings';
@@ -50,10 +50,6 @@ const LAND: Record<string, string> = { dehesa: 'campo', costa: 'mar', montana: '
 /** Bichos que se oyen de fondo en cada sitio, de día y de noche. */
 const FAUNA: Record<string, [day: FxId[], night: FxId[]]> = { dehesa: [['pajaro', 'pajaro', 'pajaro', 'cuervo'], ['grillo', 'grillo', 'buho']], costa: [['gaviota', 'gaviota', 'pajaro'], ['grillo', 'gaviota']], montana: [['pajaro', 'cuervo', 'cuervo'], ['buho', 'grillo']], desierto: [['cuervo'], ['grillo', 'grillo']], nieve: [['cuervo'], ['buho']], volcan: [[], []], pantano: [['rana', 'rana', 'pajaro', 'cuervo'], ['rana', 'rana', 'grillo', 'buho']] };
 
-/** Voz del móvil que presta la app de Android: su navegador interno no trae `speechSynthesis`. */
-interface PhoneVoice { habla(text: string, lang: string, volume: number, rate: number, pitch: number): boolean; calla(): void }
-type PhoneWindow = Window & { MarranosVoz?: PhoneVoice; marranosCallado?: () => void };
-const phoneVoice = (): PhoneVoice | undefined => (window as PhoneWindow).MarranosVoz;
 
 /** Todo lo que suena. */
 export class Sound {
@@ -75,7 +71,7 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume().catch(() => undefined); return; }
     if (typeof AudioContext === 'undefined') return;
     try { this.build(new AudioContext({ latencyHint: 'interactive' })); } catch { return; }
-    document.addEventListener('visibilitychange', () => { const c = this.ctx!; if (document.hidden) { phoneVoice()?.calla(); try { speechSynthesis?.cancel(); } catch { /* sin voz */ } void c.suspend().catch(() => undefined); } else void c.resume().catch(() => undefined); });
+    document.addEventListener('visibilitychange', () => { const c = this.ctx!; if (document.hidden) { void c.suspend().catch(() => undefined); } else void c.resume().catch(() => undefined); });
     void this.ctx!.resume().catch(() => undefined);
     if (this.want) { const w = this.want; this.want = null; this.songs!.play(w.id, w.first); }
   }
@@ -120,10 +116,10 @@ export class Sound {
     const s = o.at ? this.place(o.at, o.reach ?? 12) : null, v = (o.v ?? 1) * (s?.v ?? 1); if (v < 0.012 || (this.live > 30 && v < 0.25)) return;
     this.last.set(id, now); this.shoot(b, now + (o.delay ?? 0) + (s ? Math.min(0.25, s.d / 420) : 0), v, o.rate ?? 1, s, o.bus === 'ui' ? this.uiBus : o.bus === 'voz' ? this.voiceBus : this.fxBus);
   }
-  private shoot(b: AudioBuffer, t: number, v: number, rate: number, s: { pan: number; cut: number; d: number } | null, bus: AudioNode): void {
+  private shoot(b: AudioBuffer, t: number, v: number, rate: number, s: { pan: number; cut: number; d: number } | null, bus: AudioNode): AudioBufferSourceNode {
     const ctx = this.ctx!, n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = b; n.playbackRate.value = rate; g.gain.value = v; n.connect(g);
     let tail: AudioNode = g; if (s) { if (s.cut < 14000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = s.cut; tail.connect(f); tail = f; } const p = ctx.createStereoPanner(); p.pan.value = s.pan; tail.connect(p); tail = p; if (s.d > 6) { const w = ctx.createGain(); w.gain.value = clamp01(0.12 + s.d / 110); tail.connect(w); w.connect(this.send); } }
-    tail.connect(bus); this.live++; n.onended = () => { this.live--; tail.disconnect(); g.disconnect(); }; n.start(t);
+    tail.connect(bus); this.live++; n.onended = () => { this.live--; tail.disconnect(); g.disconnect(); }; n.start(t); return n;
   }
   /** Mantiene vivo un bucle: hay que pedirlo en cada fotograma o se apaga solo. */
   private hum(key: string, id: FxId, v: number, o: { at?: Spot; rate?: number; reach?: number } = {}): void {
@@ -161,38 +157,26 @@ export class Sound {
   }
 
   // ── Voces ──────────────────────────────────────────────────────────────────
-  private tongue(lang: string): SpeechSynthesisVoice | null {
-    if (typeof speechSynthesis === 'undefined') return null; let l: SpeechSynthesisVoice[] = []; try { l = speechSynthesis.getVoices(); } catch { return null; }
-    const norm = (v: SpeechSynthesisVoice): string => v.lang.replace('_', '-').toLowerCase(), want = lang.toLowerCase(), base = want.split('-')[0]!, best = (q: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null => q.find((v) => v.localService) ?? q[0] ?? null;
-    return best(l.filter((v) => norm(v) === want)) ?? best(l.filter((v) => norm(v).startsWith(base)));
-  }
-  /** Un marrano habla: con la voz del navegador si la hay, y si no en su propio idioma de gruñidos. */
+  /** Un marrano habla en su propio idioma de gruñidos; la frase se lee en el bocadillo. */
   say(text: string, nation: NationId, seed: number, at: Spot | null = null): void {
     const { ctx } = this; if (!ctx || ctx.state !== 'running' || settings.voice < 0.02) return;
-    const now = ctx.currentTime, app = settings.speech ? phoneVoice() : undefined, v = settings.speech && !app ? this.tongue(NATIONS[nation].voice) : null; if (now < this.speaking) { this.play('oink', { v: 0.5, at, bus: 'voz', rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
-    if (v) {
-      const u = new SpeechSynthesisUtterance(text.replace(/[«»*]/g, '')); u.voice = v; u.lang = v.lang; u.volume = clamp01(settings.voice * settings.master * 1.1); u.rate = 1.12; u.pitch = 0.65 + ((seed * 0.618) % 1) * 1.05;
-      const secs = 0.5 + text.length * 0.062; this.speaking = now + secs; this.hold(0.42, secs); this.play('oink', { v: 0.55, at, bus: 'voz' }); u.onend = u.onerror = () => { this.speaking = Math.min(this.speaking, ctx.currentTime + 0.1); };
-      try { speechSynthesis.speak(u); return; } catch { this.speaking = 0; }
-    }
-    if (app?.habla(text.replace(/[«»*]/g, ''), NATIONS[nation].voice, clamp01(settings.voice * settings.master * 1.1), 1.12, 0.65 + ((seed * 0.618) % 1) * 1.05)) {
-      const secs = 0.5 + text.length * 0.062; this.speaking = now + secs; this.hold(0.42, secs); this.play('oink', { v: 0.55, at, bus: 'voz' });
-      (window as PhoneWindow).marranosCallado = () => { this.speaking = Math.min(this.speaking, ctx.currentTime + 0.1); }; return;
-    }
+    const now = ctx.currentTime; if (now < this.speaking) { this.play('oink', { v: 0.5, at, bus: 'voz', rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
     const key = `${nation}${seed % 97}${text}`; let p = this.phrases.get(key);
     if (!p) { p = this.phrase(text, nation, seed); this.phrases.set(key, p); if (this.phrases.size > 40) for (const k of this.phrases.keys()) if (!k.startsWith('m_')) { this.phrases.delete(k); break; } }
-    this.speaking = now + 0.6;
-    p.then((b) => { this.speaking = ctx.currentTime + b.duration; this.hold(0.5, b.duration); const s = at ? this.place(at, 24) : null; this.shoot(b, ctx.currentTime, 0.95 * Math.max(0.35, s?.v ?? 1), 1, s && { ...s, cut: Math.max(5000, s.cut) }, this.voiceBus); }).catch(() => undefined);
+    this.speaking = now + 0.6; const turn = this.hushed;
+    p.then((b) => { if (turn !== this.hushed) return; this.speaking = ctx.currentTime + b.duration; this.hold(0.5, b.duration); const s = at ? this.place(at, 24) : null; this.talk = this.shoot(b, ctx.currentTime, 0.95 * Math.max(0.35, s?.v ?? 1), 1, s && { ...s, cut: Math.max(5000, s.cut) }, this.voiceBus); }).catch(() => undefined);
   }
   private async phrase(text: string, nation: NationId, seed: number): Promise<AudioBuffer> {
     const probe = new OfflineAudioContext(1, 1, FX_RATE), r = new Rng(hashString(text) + seed), secs = babble(new Synth(probe, probe.destination, r), text, nation, seed, true), ctx = new OfflineAudioContext(1, Math.ceil((secs + 0.15) * FX_RATE), FX_RATE), g = ctx.createGain(); g.gain.value = 0.5; g.connect(ctx.destination);
     babble(new Synth(ctx, g, new Rng(hashString(text) + seed)), text, nation, seed); return level(await ctx.startRendering(), { peak: 0.8 });
   }
   /** Locutor o personaje fuera de escena. */
-  narrate(text: string, who: string): void { this.say(text, who === 'lobo' ? 'lobos' : 'espana', who === 'morcon' ? 5 : who === 'locutor' ? 2 : 3); }
+  narrate(text: string, who: string): void { this.say(text.length > 90 ? text.slice(0, 80) : text, who === 'lobo' ? 'lobos' : 'espana', who === 'morcon' ? 5 : who === 'locutor' ? 2 : 3); }
   /** Sonido de fondo de una página: el proyector del noticiario. */
   ambient: FxId | null = null;
-  hushVoices(): void { this.speaking = 0; phoneVoice()?.calla(); try { speechSynthesis?.cancel(); } catch { /* sin voz */ } }
+  hushVoices(): void { this.speaking = 0; this.hushed++; try { this.talk?.stop(); } catch { /* ya había acabado */ } this.talk = null; }
+  /** Lo que suena ahora, para poder callarlo, y cuántas veces se ha mandado callar. */
+  private talk: AudioBufferSourceNode | null = null; private hushed = 0;
 
   // ── Combate ────────────────────────────────────────────────────────────────
   event(e: GameEvent, v: BattleView): void {

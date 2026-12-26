@@ -16,7 +16,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   { name: 'Sonido', rows: [
     { k: 'master', t: 'General', kind: 'barra', min: 0, max: 1, step: 0.05, show: pct }, { k: 'music', t: 'Música', kind: 'barra', min: 0, max: 1, step: 0.05, show: pct },
     { k: 'fx', t: 'Efectos', kind: 'barra', min: 0, max: 1, step: 0.05, show: pct }, { k: 'voice', t: 'Voces', kind: 'barra', min: 0, max: 1, step: 0.05, show: pct },
-    { k: 'speech', t: 'Leer las frases en voz alta', note: 'Usa las voces del navegador, con el acento de cada país.', kind: 'si' }, { k: 'subtitles', t: 'Bocadillos', kind: 'si' },
+    { k: 'subtitles', t: 'Bocadillos', kind: 'si' },
   ] },
   { name: 'Partida', rows: [
     { k: 'aimHelp', t: 'Ayuda para apuntar', kind: 'lista', of: [['completa', 'Trayectoria entera'], ['parcial', 'Solo el principio'], ['nada', 'Ninguna']] },

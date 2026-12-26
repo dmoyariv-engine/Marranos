@@ -9,8 +9,6 @@ export interface Settings {
   shake: number;
   fov: number;
   master: number; music: number; fx: number; voice: number;
-  /** Los marranos leen sus frases con la voz del navegador. */
-  speech: boolean;
   subtitles: boolean;
   sens: number; invertY: boolean;
   aimHelp: AimHelp;
@@ -24,14 +22,11 @@ export interface Settings {
   hints: boolean;
 }
 
-/** Los móviles y tabletas empiezan en calidad baja. */
-export const isTouch = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-
 const defaults = (): Settings => ({
-  quality: isTouch() ? 'baja' : 'media', adaptive: true, shake: 1, fov: 58,
-  master: 0.8, music: 0.55, fx: 0.9, voice: 0.9, speech: true, subtitles: true,
+  quality: 'alta', adaptive: true, shake: 1, fov: 58,
+  master: 0.8, music: 0.55, fx: 0.9, voice: 0.9, subtitles: true,
   sens: 1, invertY: false, aimHelp: 'parcial', followShots: true, aiSpeed: 1,
-  glyphs: true, names: true, bigHeads: false, uiScale: 1, hints: true,
+  glyphs: true, names: true, bigHeads: false, uiScale: 0.8, hints: true,
 });
 
 export const settings: Settings = { ...defaults(), ...load<Partial<Settings>>('opciones', () => ({})) };

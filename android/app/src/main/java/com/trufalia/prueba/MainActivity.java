@@ -11,8 +11,6 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
-    private Voice voice;
-
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -29,21 +27,6 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         });
-    }
-
-    /** Aquí el WebView ya existe y aún no ha cargado nada: la voz tiene que estar antes que el juego. */
-    @Override
-    protected void load() {
-        WebView web = findViewById(com.getcapacitor.android.R.id.webview);
-        voice = new Voice(getApplicationContext(), () -> web.post(() -> web.evaluateJavascript("window.marranosCallado && window.marranosCallado()", null)));
-        web.addJavascriptInterface(voice, "MarranosVoz");
-        super.load();
-    }
-
-    @Override
-    public void onDestroy() {
-        if (voice != null) voice.close();
-        super.onDestroy();
     }
 
     @Override
