@@ -2,7 +2,7 @@ import type { SpeechCat } from '../sim/types';
 import type { NationId } from './nations';
 
 /** Lo que gritan los marranos. Todas las frases son propias. */
-const COMMON: Record<SpeechCat, string[]> = {
+export const COMMON: Record<SpeechCat, string[]> = {
   turno: [
     '¿Me toca? ¿Ya? Estaba desayunando.', 'A ver… ¿por qué lado se dispara esto?', 'Mamá decía que acabaría en una bandeja.', 'Hoy me noto crujiente.', 'Esto en el folleto no venía.',
     'Voy, pero que conste en acta que protesto.', '¿Quién se ha dejado la guerra encendida?', 'Apartad, que mancho.', 'Un paso adelante. O dos atrás, ya veremos.', 'Traigo hambre y mala puntería.',
@@ -41,7 +41,7 @@ const COMMON: Record<SpeechCat, string[]> = {
   burla: ['¿Eso es todo?', 'Mi abuela dispara mejor. Y es un jamón.', '¡Uy, por poco! Mentira.', '¿Te presto las gafas?', '¡Casi le das a algo!'],
 };
 
-const OWN: Partial<Record<NationId, Partial<Record<SpeechCat, string[]>>>> = {
+export const OWN: Partial<Record<NationId, Partial<Record<SpeechCat, string[]>>>> = {
   espana: {
     turno: ['Rapidito, que he quedado a las dos.', 'Un cafelito y os arreglo la guerra.', 'En mi pueblo esto se hace de otra manera.', 'Lo dejamos para después de comer, ¿no?', 'Tranquilos, que mi cuñado sabe de esto.'],
     ataque: ['¡Ahí va eso, sin factura!', '¡Olé tu lomo!', '¡Ponle una de bravas!', '¡Este va con palillo!'], muerte: ['Guardadme… la siesta.', 'Al final… era de cebo.', 'La cuenta… que la pague otro.'],

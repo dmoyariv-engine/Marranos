@@ -1,0 +1,18 @@
+{
+  "modelo": "eleven_v4",
+  "voces": {
+    "espana": ["nMvZRihyU408YNgNXHuX", "Gaspar, español gruñón"],
+    "britania": ["uzJQaUdaax57ZE3yAKag", "Harry, inglés"],
+    "francia": ["Az8xj7Z0gQ5npNFesTsW", "Gaston, francés que habla español"],
+    "alemania": ["FFxOzjvwsscARJlhbn9n", "Philipp, alemán"],
+    "usa": ["Zww7Vk68Pv9fU5HAxzk9", "Earl, tejano"],
+    "rusia": ["5vojJLIWK7eVoz7adG2A", "ruso sarcástico"],
+    "italia": ["EUB39iBkSWvtMTIGWmNE", "Nenneri, italiano"],
+    "mexico": ["I1n8B4pOly0qmOu46LFX", "Alejandro, mexicano"],
+    "lobos": ["HMCmDsbKeaSZp5LMOYKR", "Johnny, español burlón"],
+    "cochinillo": ["EGuq18jUC3ilTnuBn2wj", "Ezequiel, español solemne"],
+    "lobo": ["OLmSqlYzB06EIKJRy5b0", "Murdock, villano grave"],
+    "locutor": ["zuKOnzM8OJyC1IQIhCHR", "Kurry Caché, locutor español"],
+    "morcon": ["YKrm0N1EAM9Bw27j8kuD", "Leónidas, español rudo"]
+  }
+}
