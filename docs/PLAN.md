@@ -127,4 +127,4 @@ línea o repeticiones no obliga a rehacer nada.
 | Rendimiento en móviles | Niveles de calidad y resolución adaptable |
 | Alcance grande | Hitos jugables por separado; lo opcional va al final |
 | Equilibrio de armas | Datos en una sola tabla y simulaciones masivas |
-| Voces de calidad | Por defecto, voz porcina sintetizada con subtítulos. Se pueden sustituir por actores o voz generada |
+| Voces de calidad | Voces generadas con ElevenLabs para las frases de combate (`tools/guion.ts`, `reparto.json`, `cortar.py`, `empaquetar.py`); lo que no esté grabado suena en gruñidos con bocadillo |

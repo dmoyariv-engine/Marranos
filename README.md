@@ -63,3 +63,7 @@ cd android && ./gradlew assembleRelease  # deja un APK sin firmar en app/build/o
 ```
 
 El APK se firma aparte con `apksigner`; la clave no está en el repositorio. El identificador `com.trufalia.prueba` es provisional: hay que elegir el definitivo antes de subirla a una tienda, porque después no se puede cambiar.
+
+## Voces
+
+Las frases de combate grabadas están generadas con [ElevenLabs](https://elevenlabs.io) y viven en `src/audio/voces`. Se hicieron con una cuenta gratuita: antes de cualquier uso comercial hay que revisar su licencia. Los ejércitos sin grabar gruñen.

@@ -10,6 +10,7 @@ import type { GameEvent } from '../sim/types';
 import { FX, FX_IDS, type FxDef, type FxId } from './fx';
 import { Music, renderSeg, segSeconds } from './music';
 import { SONGS } from './songs';
+import { clip, recorded } from './recorded';
 import { impulse, level, Synth } from './synth';
 import { babble } from './voice';
 
@@ -157,16 +158,17 @@ export class Sound {
   }
 
   // ── Voces ──────────────────────────────────────────────────────────────────
-  /** Un marrano habla en su propio idioma de gruñidos; la frase se lee en el bocadillo. */
+  /** Un marrano habla: con su actor si la frase está grabada y, si no, en su idioma de gruñidos. */
   say(text: string, nation: NationId, seed: number, at: Spot | null = null): void {
     const { ctx } = this; if (!ctx || ctx.state !== 'running' || settings.voice < 0.02) return;
     const now = ctx.currentTime; if (now < this.speaking) { this.play('oink', { v: 0.5, at, bus: 'voz', rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
-    const key = `${nation}${seed % 97}${text}`; let p = this.phrases.get(key);
+    const acted = recorded(nation, text), key = acted ? `${nation}${text}` : `${nation}${seed % 97}${text}`; let p = this.phrases.get(key);
     if (!p) { p = this.phrase(text, nation, seed); this.phrases.set(key, p); if (this.phrases.size > 40) for (const k of this.phrases.keys()) if (!k.startsWith('m_')) { this.phrases.delete(k); break; } }
     this.speaking = now + 0.6; const turn = this.hushed;
-    p.then((b) => { if (turn !== this.hushed) return; this.speaking = ctx.currentTime + b.duration; this.hold(0.5, b.duration); const s = at ? this.place(at, 24) : null; this.talk = this.shoot(b, ctx.currentTime, 0.95 * Math.max(0.35, s?.v ?? 1), 1, s && { ...s, cut: Math.max(5000, s.cut) }, this.voiceBus); }).catch(() => undefined);
+    p.then((b) => { if (turn !== this.hushed) return; const rate = acted ? 0.93 + ((seed * 0.618) % 1) * 0.17 : 1, secs = b.duration / rate; this.speaking = ctx.currentTime + secs; this.hold(0.5, secs); const s = at ? this.place(at, 24) : null; this.talk = this.shoot(b, ctx.currentTime, 0.95 * Math.max(0.35, s?.v ?? 1), rate, s && { ...s, cut: Math.max(5000, s.cut) }, this.voiceBus); }).catch(() => undefined);
   }
   private async phrase(text: string, nation: NationId, seed: number): Promise<AudioBuffer> {
+    const actor = this.ctx && await clip(this.ctx, nation, text).catch(() => null); if (actor) return level(actor, { peak: 0.85 });
     const probe = new OfflineAudioContext(1, 1, FX_RATE), r = new Rng(hashString(text) + seed), secs = babble(new Synth(probe, probe.destination, r), text, nation, seed, true), ctx = new OfflineAudioContext(1, Math.ceil((secs + 0.15) * FX_RATE), FX_RATE), g = ctx.createGain(); g.gain.value = 0.5; g.connect(ctx.destination);
     babble(new Synth(ctx, g, new Rng(hashString(text) + seed)), text, nation, seed); return level(await ctx.startRendering(), { peak: 0.8 });
   }

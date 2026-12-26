@@ -1,3 +1,4 @@
+import index from '../audio/voces/indice.json';
 import type { SpeechCat } from '../sim/types';
 import type { NationId } from './nations';
 
@@ -90,9 +91,11 @@ export const OWN: Partial<Record<NationId, Partial<Record<SpeechCat, string[]>>>
 };
 
 const recent: string[] = [];
-/** Elige una frase sin repetir las últimas. */
+const ACTED = index as Partial<Record<NationId, Record<string, string>>>;
+/** Elige una frase sin repetir las últimas. Si el ejército tiene actor, solo dice lo que está grabado. */
 export function speech(nation: NationId, cat: SpeechCat, rnd: () => number = Math.random): string {
-  const own = OWN[nation]?.[cat] ?? [], pool = own.length && rnd() < 0.55 ? own : COMMON[cat];
+  const has = ACTED[nation], own = OWN[nation]?.[cat] ?? [], all = [...own, ...COMMON[cat]], said = has ? all.filter((l) => has[l] !== undefined) : [];
+  const pool = said.length ? said : own.length && rnd() < 0.55 ? own : COMMON[cat];
   const fresh = pool.filter((l) => !recent.includes(l)), from = fresh.length ? fresh : pool;
   const l = from[Math.floor(rnd() * from.length)] ?? '¡Oink!';
   recent.push(l); if (recent.length > 26) recent.shift();
