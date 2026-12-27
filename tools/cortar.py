@@ -23,7 +23,7 @@ def cut(model, lines, path, out, who):
         if quiet[i]:
             j = i
             while j < len(quiet) and quiet[j]: j += 1
-            if j - i >= 12: gaps.append((i / 100, j / 100))
+            if j - i >= 5: gaps.append((i / 100, j / 100))
             i = j
         else: i += 1
     words = [w for s in model.transcribe(a, language='es', word_timestamps=True, condition_on_previous_text=False)[0] for w in s.words]
@@ -38,6 +38,13 @@ def cut(model, lines, path, out, who):
     keys = sorted(m); at = np.interp(range(len(want) + 1), keys, [m[k] for k in keys])
     # Programación dinámica: qué hueco separa cada par de frases. Premia los silencios largos y cercanos a lo reconocido.
     ends = np.cumsum([len(norm(l)) for l in lines])[:-1]; cand = [g for g in gaps if g[0] > 0.15 and g[1] < len(a) / SR - 0.05]
+    # Donde el actor no respira, vale el punto más callado cerca del cambio de frase.
+    for e in ends:
+        t = (at[max(0, e - 1)] + at[min(e, len(want) - 1)]) / 2; lo, hi = max(0, int(t * 100) - 25), min(len(rms), int(t * 100) + 25)
+        k = lo + int(np.argmin(rms[lo:hi])); g = (k / 100, (k + 1) / 100)
+        if not any(c[0] - 0.02 <= g[0] <= c[1] + 0.02 for c in cand): cand.append(g)
+    cand.sort()
+    if len(cand) < len(ends): raise SystemExit(f'{who}: no hay sitio para tantos cortes')
     INF = 1e9; cost = np.full((len(ends) + 1, len(cand) + 1), INF); back = {}; cost[0][:] = 0
     for i, e in enumerate(ends, 1):
         t = (at[max(0, e - 1)] + at[min(e, len(want) - 1)]) / 2
@@ -54,7 +61,8 @@ def cut(model, lines, path, out, who):
     if gaps and gaps[0][0] < 0.02: starts[0] = gaps[0][1]
     if gaps and gaps[-1][1] > dur - 0.03: stops[-1] = gaps[-1][0]
     for n, l in enumerate(lines):
-        s, e = max(0, starts[n] - 0.05), min(dur, stops[n] + 0.13); f = f'{out}/{who}/{n:02d}.wav'
+        gap = lambda k: cuts[k][1] - cuts[k][0] if 0 <= k < len(cuts) else 0.3
+        s, e = max(0, starts[n] - min(0.05, gap(n - 1) / 3)), min(dur, stops[n] + min(0.13, gap(n) * 0.6)); f = f'{out}/{who}/{n:02d}.wav'
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{s:.3f}', '-t', f'{e - s:.3f}', '-i', path, '-ac', '1', '-ar', '48000', '-af', f'afade=t=in:d=0.02,afade=t=out:st={max(0, e - s - 0.06):.3f}:d=0.06', f], check=True)
         x = pcm(f); got = ' '.join(q.text.strip() for q in model.transcribe(np.pad(x, (4000, 8000)), language='es', condition_on_previous_text=False)[0])
         r = difflib.SequenceMatcher(None, norm(l), norm(got), autojunk=False).ratio(); rep.append(dict(n=n, line=l, heard=got, ratio=round(r, 2), dur=round(e - s, 2)))

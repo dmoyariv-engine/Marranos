@@ -66,4 +66,4 @@ El APK se firma aparte con `apksigner`; la clave no está en el repositorio. El 
 
 ## Voces
 
-Las frases de combate grabadas están generadas con [ElevenLabs](https://elevenlabs.io) y viven en `src/audio/voces`. Se hicieron con una cuenta gratuita: antes de cualquier uso comercial hay que revisar su licencia. Los ejércitos sin grabar gruñen.
+Las frases de combate grabadas están generadas con [ElevenLabs](https://elevenlabs.io) y viven en `src/audio/voces`. Se hicieron con una cuenta gratuita: antes de cualquier uso comercial hay que revisar su licencia.
