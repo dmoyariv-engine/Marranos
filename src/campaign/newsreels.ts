@@ -1,0 +1,89 @@
+import { CLASSES } from '../data/classes';
+import { PLAYABLE_NATIONS, type NationId } from '../data/nations';
+import type { Career } from '../game/career';
+import type { SceneObj, ScenePig, SceneProp, Tableau } from '../render/tableau';
+import { fill, type Cast } from './kit';
+
+/** Noticiario CER-DO: escenas posadas en blanco y sepia que cuentan cómo va la guerra. */
+export interface Slide { text: string; scene: Tableau }
+export interface Reel { title: string; slides: Slide[] }
+
+const PI = Math.PI;
+const crowd = (n: NationId, l: readonly (readonly [number, number, ScenePig['act']?, number?])[], o: Partial<ScenePig> = {}): ScenePig[] => l.map(([x, z, act, yaw], i) => ({ n, cls: 'recluta', x, z, seed: i * 3 + 1, ...(act ? { act } : {}), ...(yaw === undefined ? {} : { yaw }), ...o }));
+const prop = (id: SceneProp['id'], x: number, z: number, yaw = 0, s = 1): SceneProp => ({ id, x, z, yaw, s });
+const obj = (id: string, x: number, y: number, z: number, s = 1, yaw = 0): SceneObj => ({ id, x, y, z, s, yaw });
+
+type Make = (c: Cast, k: Career) => Reel;
+
+const REELS: Record<number, Make> = {
+  1: (c) => ({
+    title: 'Estalla la guerra de la trufa', slides: [
+      { text: 'Trufalia. Un archipiélago tranquilo, famoso por sus bellotas, por sus siestas y por no salir nunca en las noticias.', scene: { back: 'dehesa', pigs: [{ n: c.mine, cls: 'recluta', x: -0.9, z: -0.2, sleep: true, yaw: 0.5, seed: 2 }, { n: c.mine, cls: 'recluta', x: 0.5, z: 0.3, sleep: true, yaw: -0.4, seed: 5 }], props: [prop('encina', -2.6, 2), prop('molino', 4, 6, 0.6), prop('valla', 2.4, 1.3, 0.2), prop('fardo', -0.2, 1.4, 0.5)], cam: { d: 8.4, y: 1.7, ty: 1.15 }, seed: 11 } },
+      { text: 'Hasta que un vecino, buscando su dentadura en el huerto, desenterró la trufa más grande del mundo. La dentadura sigue sin aparecer.', scene: { back: 'dehesa', pigs: [{ n: c.mine, cls: 'recluta', x: -1.5, z: -0.4, act: 'cava', at: 0.35, w: 'pala', yaw: -0.8, seed: 3 }, { n: c.mine, cls: 'recluta', x: 2.2, z: 0.3, act: 'celebra', yaw: 0.5, seed: 7 }], props: [prop('huerto', 3.6, 3, 0.2), prop('espantapajaros', -3.2, 2.6), prop('casa_blanca', -5.5, 8, 0.5)], objs: [obj('trufa', 0.35, 0.75, 1, 6.5, 0.6)], cam: { d: 7.6, y: 1.5, ty: 1.05 }, seed: 12 } },
+      { text: 'Ocho naciones acudieron a felicitarlo. Trajeron flores, tarjetas y doscientos cuarenta tanques.', scene: { back: 'dehesa', pigs: PLAYABLE_NATIONS.slice(0, 6).map((n, i) => ({ n, cls: 'recluta' as const, x: -2.4 + i * 0.96, z: i % 2 ? 0.35 : -0.35, act: 'saluda' as const, at: 0.6, seed: i * 2, yaw: (i - 2.5) * 0.08 })), cars: [{ k: 'tanque', x: -3.6, z: 3.8, yaw: 0.35 }, { k: 'tanque', x: 0.1, z: 4.6, yaw: 0.1 }, { k: 'tanque', x: 3.8, z: 3.9, yaw: -0.3 }], cam: { d: 8.6, y: 1.8, ty: 1.05 }, seed: 13 } },
+      { text: 'El Estado Mayor pidió ocho voluntarios. Se presentaron dos. A los otros seis los han traído en furgoneta.', scene: { back: 'cuartel', pigs: [{ n: 'espana', cls: 'comando', x: -2.1, z: -0.7, yaw: -1.25, act: 'senala', at: 0.6, seed: 2 }, ...crowd(c.mine, [[-0.6, 0.1, 'saluda', 0.35], [0.4, 0.35, 'saluda', 0.3], [1.4, 0.15, 'llora', 0.35], [2.35, 0.45, 'llora', 0.4]])], props: [prop('bandera', -3.1, 1.6, PI), prop('cajas', 3.4, 2.4, 0.4)], cam: { d: 7.7, y: 1.45, ty: 0.95 }, seed: 14 } },
+      { text: 'El general Cochinillo promete que la guerra habrá terminado antes de la merienda. No ha querido decir de qué año.', scene: { back: 'despacho', pigs: [{ n: 'espana', cls: 'heroe', x: 0, z: 0.2, act: 'saluda', at: 0.7, seed: 5 }], props: [prop('bandera', -1.7, 1.6, PI), prop('sacos', 1.9, 0.9, -0.2)], objs: [obj('microfono', 0.75, 0, -0.75, 0.95), obj('trufa', -1.05, 0.28, -0.3, 1.5)], cam: { d: 4.9, y: 1.25, ty: 0.98 }, seed: 15 } },
+    ],
+  }),
+  2: (c) => ({
+    title: 'Bellotania es libre y pide la cuenta', slides: [
+      { text: 'Bellotania vuelve a ser libre. Los vecinos reciben a la tropa con aplausos, con vino y con la factura de los cristales.', scene: { back: 'dehesa', pigs: [...crowd(c.mine, [[-0.9, -0.5, 'celebra'], [0.2, -0.8, 'saluda'], [1.3, -0.4, 'risa']]), { n: c.mine, cls: 'sanitario', x: -2.5, z: 0.7, act: 'senala', yaw: -0.9, seed: 9 }], props: [prop('casa_blanca', -4.2, 6.4, 0.4), prop('casa_ladrillo', 4.4, 6.8, -0.5), prop('carro', 3, 1.5, 0.7)], smoke: [[0.62, 0.7]], cam: { d: 8, y: 1.6, ty: 1.05 }, seed: 21 } },
+      { text: 'El alto mando premia a los vencedores con unos días de playa en Cerdeña. Con fusil y bajo el fuego enemigo, pero playa.', scene: { back: 'costa', pigs: crowd(c.mine, [[-1.2, 0, 'celebra'], [0.1, -0.5, 'celebra'], [1.3, 0.2, 'risa']]), props: [prop('palmera', -3.7, 7.5), prop('barca', 2.7, 2, 0.8), prop('palmera', 4.6, 9), prop('palmera', -5.6, 12)], cam: { d: 7.6, y: 1.5, ty: 1.05 }, seed: 22 } },
+      { text: 'Las tropas {de} veranean allí desde marzo y han puesto las toallas en primera línea. También han puesto las minas.', scene: { back: 'costa', pigs: [...crowd(c.foe, [[-1.4, 0.2, 'saluda', -0.1], [1.6, 0.4, 'risa', 0.2]]), { n: c.foe, cls: 'artillero', x: 0.1, z: 0.9, w: 'bazuca', yaw: 0.35, seed: 4 }], props: [prop('alambrada', -2.7, 1.3), prop('alambrada', 2.9, 1.5, 0.2), prop('bunker', 0.3, 4.6), prop('erizo', -4, 2.7, 0.4)], objs: [obj('mina', -0.6, 0.04, -1.1, 1.6), obj('mina', 0.8, 0.04, -1.4, 1.6), obj('mina', 2, 0.04, -0.8, 1.6)], cam: { d: 7.4, y: 1.5, ty: 0.95 }, seed: 23 } },
+      { text: 'En otro orden de cosas, la mortadela sube. En concreto, a trescientos metros de altura y con destino desconocido.', scene: { back: 'costa', pigs: crowd(c.mine, [[-1.2, -0.4, 'senala', -2.5], [0.3, -0.2, 'senala', 2.7]]), props: [{ id: 'zepelin', x: 1.4, z: 9, y: 3.4, yaw: 1.2 }, prop('cartel', 2.2, 0.4, -0.2)], cam: { d: 9, y: 1.4, ty: 2 }, seed: 24 } },
+    ],
+  }),
+  3: (c) => ({
+    title: 'La playa cae; el turismo, también', slides: [
+      { text: 'Cerdeña ha caído. Un veraneante protesta porque le han bombardeado la hamaca dos veces en el mismo día.', scene: { back: 'costa', pigs: [{ n: c.mine, cls: 'recluta', x: 0, z: -0.4, act: 'llora', yaw: 0.2, seed: 6, hurt: true }], props: [prop('palmera', -3.4, 8), prop('barca', 1.9, 0.8, 2.2), prop('palmera', 4.4, 12)], smoke: [[-0.5, 0.9], [0.6, 1.1]], cam: { d: 6.4, y: 1.4, ty: 0.95 }, seed: 31 } },
+      { text: 'La guerra sube ahora a Jamonegro, donde el frente lleva once meses sin moverse. Los relojes de la zona, tampoco.', scene: { back: 'montana', pigs: [...crowd(c.mine, [[-1.6, 0.1, undefined, -0.6], [-0.4, 0.3, 'llora', -0.2]], { w: 'fusil' }), { n: c.mine, cls: 'recluta', x: 1.1, z: 0.2, sleep: true, yaw: 0.4, seed: 8 }], props: [prop('sacos', -1.7, -0.9), prop('sacos', 0.8, -1), prop('alambrada', -3.1, 1.7, 0.3), prop('alambrada', 2.9, 1.9, -0.2), prop('erizo', 3.4, 0.6)], smoke: [[-0.7, 1.1], [0.15, 0.8], [0.8, 1.2]], cam: { d: 7.4, y: 1.7, ty: 0.9 }, seed: 32 } },
+      { text: 'Un soldado {de} nos cuenta su secreto para aguantar en la trinchera: «No nos dejan salir».', scene: { back: 'montana', pigs: [{ n: c.foe, cls: 'zapador', x: 0.35, z: 0.2, act: 'llora', yaw: 0.35, seed: 5 }], props: [prop('sacos', 1.9, 0.6, 0.3), prop('sacos', -1.6, 1.2, -0.3), prop('cajas', 2.6, 2, 0.5)], objs: [obj('microfono', -0.45, 0, -0.55, 0.95)], smoke: [[0.6, 0.8]], cam: { d: 5, y: 1.35, ty: 0.95 }, seed: 33 } },
+      { text: 'La intendencia estrena botas impermeables. El agua entra como siempre, pero ahora ya no sale.', scene: { back: 'pantano', pigs: crowd(c.mine, [[-2.1, 0.1, 'llora'], [-0.7, -0.3, 'risa'], [0.7, -0.1, 'llora'], [2.1, 0.2, 'saluda']]), props: [prop('cajas', -3.6, 1.6, 0.3), prop('barril', 3.4, 1), prop('tienda', 0.4, 3.9, 0.15)], cam: { d: 7.8, y: 1.5, ty: 0.95 }, seed: 34 } },
+    ],
+  }),
+  4: (c) => ({
+    title: 'Rumbo al desierto, sin protección solar', slides: [
+      { text: 'Jamonegro es nuestro. Nadie sabe muy bien para qué lo queríamos, pero es nuestro.', scene: { back: 'montana', pigs: [{ n: c.mine, cls: 'bombardero', x: 0, z: -0.2, act: 'celebra', seed: 3, y: 0.55 }, ...crowd(c.mine, [[-1.5, 0.3, 'saluda', -0.3], [1.6, 0.4, 'risa', 0.3]])], props: [prop('roca_m', 0, 0.1, 0.4, 0.62), prop('bandera', 0.9, 0.9, PI), prop('ruina', -3.6, 3, 0.5)], smoke: [[-0.6, 0.7]], cam: { d: 7, y: 1.5, ty: 1.2 }, seed: 41 } },
+      { text: 'La tropa parte hacia El Sahocico, donde el termómetro marca cincuenta grados a la sombra. Se está buscando la sombra.', scene: { back: 'desierto', pigs: crowd(c.mine, [[-2.4, 0.5, 'llora', 1.2], [-1.1, 0.1, 'llora', 1.2], [0.2, 0.4, undefined, 1.2], [1.5, 0, 'llora', 1.2]]), props: [prop('cactus', 3.4, 1.4), prop('cactus', -3.9, 2.8, 0, 0.8), prop('roca_l', 5, 6)], cam: { d: 8, y: 1.45, ty: 1 }, seed: 42 } },
+      { text: 'Allí, dos ejércitos se disputan el único charco. Los arqueólogos se disputan la única pirámide.', scene: { back: 'desierto', pigs: [{ n: c.foe, cls: 'artillero', x: -1.7, z: -0.1, act: 'senala', yaw: -1.3, seed: 2 }, { n: c.foe2, cls: 'zapador', x: 1.7, z: -0.1, act: 'senala', yaw: 1.3, seed: 6 }], props: [prop('piramide', 0, 22, 0.75), prop('palmera', -3.4, 2.4), prop('columna_rota', 3.6, 2.2)], cam: { d: 7.4, y: 1.35, ty: 1.35 }, seed: 43 } },
+      { text: 'Y una curiosidad. Todas las balas recogidas esta semana, las nuestras y las suyas, llevan grabado el mismo lobo sonriente. Casualidades de la industria.', scene: { back: 'despacho', pigs: [{ n: c.mine, cls: 'espia', x: 1.25, z: 0.4, act: 'senala', yaw: 0.7, seed: 4 }], objs: [obj('mesa', -0.3, 0, 0.2, 0.8), obj('obus_gordo', -0.95, 0.78, 0.1, 0.62), obj('obus', -0.35, 0.72, 0, 1.4), obj('clavo', 0.05, 0.7, -0.1, 3), obj('cohete', 0.4, 0.72, 0.1, 1.1)], cam: { d: 4.8, y: 1.5, ty: 0.95 }, seed: 44 } },
+    ],
+  }),
+  5: (c) => ({
+    title: 'Ola de frío en el frente', slides: [
+      { text: 'Victoria en El Sahocico. La tropa regresa con arena en sitios que este noticiario prefiere no detallar.', scene: { back: 'desierto', pigs: crowd(c.mine, [[-1.6, 0, 'celebra'], [-0.1, -0.4, 'risa'], [1.5, 0.1, 'llora']]), props: [prop('esfinge', 1.4, 15, 0.2), prop('jaima', -4.4, 5, 0.4), prop('barril', 3.2, 1.1)], cam: { d: 7.8, y: 1.5, ty: 1.2 }, seed: 51 } },
+      { text: 'La guerra se traslada a Puercoslovaquia, donde el café se sirve en lonchas.', scene: { back: 'nieve', pigs: [{ n: c.foe, cls: 'recluta', x: -1.1, z: 0, act: 'llora', yaw: -0.3, seed: 2 }, { n: c.foe, cls: 'recluta', x: 0.9, z: 0.2, act: 'come', at: 0.5, yaw: 0.3, seed: 5 }], props: [prop('muneco_nieve', 2.15, 1.3), prop('iglu', -3.6, 4, 0.5), prop('abeto', 3.6, 9), prop('abeto', -1.2, 13)], cam: { d: 6.8, y: 1.4, ty: 0.95 }, seed: 52 } },
+      { text: 'Cada soldado recibe una manta, un gorro y una carta de la familia. El gorro es para compartir.', scene: { back: 'nieve', pigs: crowd(c.mine, [[-2, 0.2, 'saluda'], [-0.7, -0.2, 'llora'], [0.7, -0.2, 'llora'], [2, 0.2, 'celebra']]), props: [prop('tienda', -0.4, 3.8, 0.1), prop('cajas', 3.6, 1.6, 0.4), prop('barril', -3.4, 1)], cam: { d: 7.6, y: 1.5, ty: 0.95 }, seed: 53 } },
+      { text: 'Lobo Feroz, Sociedad Anónima, felicita por igual a todos los ejércitos y anuncia los mejores beneficios de su historia.', scene: { back: 'despacho', pigs: [{ n: 'lobos', cls: 'jefe', x: 0, z: 0.3, act: 'risa', at: 0.5, seed: 1 }], objs: [obj('hucha', -1.2, 0.95, 0.4, 2.4, 0.5), obj('hucha', 1.35, 0.95, 0.5, 2.4, -0.5), obj('mesa', 0, 0, 1.1, 1.1), ...Array.from({ length: 16 }, (_, i) => obj('moneda', -1.5 + (i % 8) * 0.42, 0.9 + Math.floor(i / 8) * 0.05, 0.7 + (i % 3) * 0.1, 1, i))], cam: { d: 5.4, y: 1.4, ty: 1.15 }, seed: 54 } },
+    ],
+  }),
+  6: (c) => ({
+    title: 'Última parada, la Gran Trufa', slides: [
+      { text: 'Fríoburgo ha caído. Ya solo queda una isla, y en esa isla está la Gran Trufa.', scene: { back: 'nieve', pigs: crowd(c.mine, [[-1.3, -0.1, 'celebra'], [0.1, -0.5, 'celebra'], [1.4, 0, 'saluda']]), props: [prop('castillo_torre', -4, 7), prop('castillo_muro', 0.2, 7.6), prop('castillo_torre', 4.4, 7), prop('bandera', 2.6, 1.2, PI)], smoke: [[0.4, 0.8]], cam: { d: 8.2, y: 1.6, ty: 1.4 }, seed: 61 } },
+      { text: 'Los ocho ejércitos se han puesto en camino a la vez. Hay atasco de tanques desde el martes.', scene: { back: 'costa', pigs: [{ n: c.mine === 'francia' ? 'italia' : 'francia', cls: 'recluta', x: -2.3, z: -0.4, act: 'senala', yaw: -1.2, seed: 2 }, { n: c.mine === 'usa' ? 'mexico' : 'usa', cls: 'recluta', x: 2.3, z: -0.3, act: 'golpe', at: 0.3, yaw: 1.1, seed: 5 }], cars: [{ k: 'tanque', x: -1.2, z: 2, yaw: 1.4 }, { k: 'anfibio', x: 2, z: 2.6, yaw: 1.7 }, { k: 'artilleria', x: -3.9, z: 3.8, yaw: 1.2 }, { k: 'tanque', x: 5, z: 4.6, yaw: 1.6 }, { k: 'tanque', x: 0.4, z: 5.6, yaw: 1.5 }], cam: { d: 8.6, y: 2, ty: 0.95 }, seed: 62 } },
+      { text: 'Una factura hallada en el castillo demuestra que las armas de los dos bandos salen de la misma fábrica. A nosotros nos hacían un descuento.', scene: { back: 'volcan', pigs: [{ n: 'lobos', cls: 'comando', x: -1.4, z: 0, act: 'saluda', yaw: -0.3, seed: 2 }, { n: 'lobos', cls: 'comando', x: 1.5, z: 0.1, w: 'rafaga', yaw: 0.35, seed: 4 }], props: [prop('fabrica', 0.6, 14, 0.25), prop('contenedor', -4, 4.6, 0.6), prop('barril', 2.9, 1), prop('barril', 3.5, 1.5)], smoke: [[0.2, 1.3], [-0.6, 0.8]], cam: { d: 7.8, y: 1.5, ty: 1.35 }, seed: 63 } },
+      { text: 'Preguntado por este noticiario, el presidente de Lobo Feroz respondió con una sonrisa y con dos abogados.', scene: { back: 'despacho', pigs: [{ n: 'lobos', cls: 'jefe', x: 0, z: 0.1, act: 'risa', at: 0.6, seed: 1 }, { n: 'lobos', cls: 'espia', x: -1.35, z: 0.55, yaw: -0.25, seed: 3 }, { n: 'lobos', cls: 'espia', x: 1.35, z: 0.55, yaw: 0.25, seed: 5 }], objs: [obj('microfono', 0.6, 0, -0.9, 0.95)], cam: { d: 5.6, y: 1.35, ty: 1.1 }, seed: 64 } },
+      { text: 'Nuestros valientes parten al amanecer. Que les aproveche.', scene: { back: 'noche', pigs: crowd(c.mine, [[-2.2, 0.3, 'saluda', 2.7], [-0.8, 0, 'saluda', 2.9], [0.7, 0, 'saluda', -2.9], [2.1, 0.3, 'saluda', -2.7]]), props: [prop('barca', 0.1, 2.6, 1.5, 1.4), prop('cajas', 3.1, 2, 0.3), prop('barril', -2.9, 1.9)], cam: { d: 7.6, y: 1.5, ty: 1 }, seed: 65 } },
+    ],
+  }),
+  7: (c, k) => {
+    const best = [...k.pigs].sort((a, b) => b.kills - a.kills || b.battles - a.battles), hero = best[0]!, mine = (i: number, o: Omit<ScenePig, 'n' | 'cls'>): ScenePig => { const p = best[i % best.length]!; return { n: c.mine, cls: p.cls, seed: p.id, ...o }; };
+    return {
+      title: 'Se acabó la guerra', slides: [
+        { text: 'Don Lobo ha caído. El silencio en el cráter es total. Ocho ejércitos miran la Gran Trufa y nadie se atreve a hacer la primera pregunta.', scene: { back: 'volcan', pigs: [mine(0, { x: -1.7, z: -0.3, yaw: -2.4 }), mine(1, { x: 1.8, z: -0.2, yaw: 2.4 }), { n: c.foe2, cls: 'heroe', x: -3.1, z: 0.8, yaw: -2, seed: 3 }, { n: 'mexico', cls: 'heroe', x: 3.2, z: 0.9, yaw: 2, seed: 4 }], objs: [obj('trufa', 0, 1.5, 2.6, 11, 0.4)], smoke: [[-0.7, 0.9], [0.75, 0.7]], cam: { d: 9, y: 1.9, ty: 1.55 }, seed: 71 } },
+        { text: 'El profesor Hocicudo, del Laboratorio Nacional, toma una muestra. La huele. La mira al trasluz. Pide una sartén.', scene: { back: 'despacho', pigs: [{ n: c.mine, cls: 'cirujano', x: 0.75, z: 0.35, act: 'come', at: 0.45, yaw: 0.6, seed: 3 }], objs: [obj('mesa', -0.25, 0, 0.1, 0.85), obj('patata', -0.75, 0.82, 0, 1.4, 0.4), obj('sarten', 0.05, 0.72, 0, 0.95, 2.4), obj('patata', 0.05, 0.87, 0, 0.9, 1.2)], cam: { d: 4.7, y: 1.5, ty: 0.95 }, seed: 72 } },
+        { text: 'El resultado es concluyente. La Gran Trufa es una patata.', scene: { back: 'volcan', pigs: [mine(0, { x: -1.8, z: -0.3, act: 'llora', yaw: -0.4 }), mine(1, { x: 1.8, z: -0.2, act: 'risa', at: 0.7, yaw: 0.4 }), { n: 'usa', cls: 'heroe', x: 2.75, z: 0.7, act: 'llora', seed: 6 }, { n: 'francia', cls: 'heroe', x: -2.75, z: 0.7, act: 'llora', seed: 2 }], objs: [obj('patata', 0, 1.3, 1.8, 7.4, 0.3)], cam: { d: 9, y: 1.7, ty: 1.35 }, seed: 73 } },
+        { text: 'Tras seis años de guerra, las ocho naciones firman la paz ante una tortilla de trescientos kilos.', scene: { back: 'cuartel', pigs: PLAYABLE_NATIONS.map((n, i) => { const a = (i / 7 - 0.5) * 2.7; return { n, cls: 'heroe' as const, x: Math.sin(a) * 3.1, z: Math.cos(a) * 1.9 + 0.1, yaw: a * 0.8, seed: i + 1, act: (['celebra', 'saluda', 'risa'] as const)[i % 3]!, at: 0.7 }; }), objs: [obj('tortilla', 0, 0.02, -0.15, 1.75, 0.5)], cam: { d: 9.3, y: 2.7, ty: 0.75 }, seed: 74 } },
+        { text: 'La paz ha durado once minutos. Es lo que ha tardado alguien en preguntar si la tortilla lleva cebolla.', scene: { back: 'cuartel', pigs: [{ n: 'espana', cls: 'heroe', x: -1.8, z: 0, act: 'senala', at: 0.7, yaw: -1.3, seed: 5 }, { n: c.mine === 'espana' ? 'italia' : c.mine, cls: 'heroe', x: 1.8, z: 0, act: 'senala', at: 0.7, yaw: 1.3, seed: 3 }, { n: 'britania', cls: 'heroe', x: -2.65, z: 1.2, act: 'risa', seed: 2 }, { n: 'alemania', cls: 'heroe', x: 2.65, z: 1.2, act: 'llora', seed: 4 }], objs: [obj('tortilla', 0, 0.02, 1.1, 1.15), obj('cebolla', 0, 0.55, -0.5, 2.7)], cam: { d: 7.6, y: 1.5, ty: 0.95 }, seed: 75 } },
+        { text: `${hero.name}, ${CLASSES[hero.cls].name.toLowerCase()} de ${k.squad}, vuelve a casa con ${hero.kills === 1 ? 'una baja' : `${hero.kills} bajas`} en su cuenta y muchísimo sueño. Rogamos silencio.`, scene: { back: 'noche', pigs: [mine(0, { x: -0.3, z: -0.4, sleep: true, yaw: 0.3 }), mine(1, { x: 1.5, z: 0.3, sleep: true, yaw: -0.3 }), mine(2, { x: -1.9, z: 0.4, sleep: true, yaw: 0.6 })], props: [prop('encina', -3.1, 2.2), prop('fardo', 0.6, 1.3, 0.4), prop('casa_blanca', 4.6, 7, -0.4)], cam: { d: 7, y: 1.5, ty: 1.05 }, seed: 76 } },
+      ],
+    };
+  },
+};
+
+/** Número del noticiario final. */
+export const FINALE = 7;
+export function reelFor(n: number, k: Career, c: Cast): Reel {
+  const r = (REELS[n] ?? REELS[1]!)(c, k);
+  return { title: r.title, slides: r.slides.map((s) => ({ ...s, text: fill(s.text, c) })) };
+}

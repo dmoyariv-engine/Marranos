@@ -1,0 +1,16 @@
+{
+  "appId": "com.trufalia.prueba",
+  "appName": "Marranos",
+  "webDir": "dist",
+  "loggingBehavior": "debug",
+  "android": {
+    "backgroundColor": "#2b1a1e",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
