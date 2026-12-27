@@ -26,7 +26,7 @@ def cut(model, lines, path, out, who):
             if j - i >= 12: gaps.append((i / 100, j / 100))
             i = j
         else: i += 1
-    words = [w for s in model.transcribe(a, language='es', word_timestamps=True, condition_on_previous_text=False, initial_prompt=' '.join(lines[:4]))[0] for w in s.words]
+    words = [w for s in model.transcribe(a, language='es', word_timestamps=True, condition_on_previous_text=False)[0] for w in s.words]
     heard, when = '', []
     for w in words:
         n = norm(w.word)

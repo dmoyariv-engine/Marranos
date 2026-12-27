@@ -12,7 +12,6 @@ import { Music, renderSeg, segSeconds } from './music';
 import { SONGS } from './songs';
 import { clip, recorded } from './recorded';
 import { impulse, level, Synth } from './synth';
-import { babble } from './voice';
 
 export type ClickKind = 'pulsa' | 'pasa' | 'abre' | 'cierra' | 'error' | 'premio' | 'sello';
 export const FX_RATE = 32000;
@@ -158,22 +157,21 @@ export class Sound {
   }
 
   // ── Voces ──────────────────────────────────────────────────────────────────
-  /** Un marrano habla: con su actor si la frase está grabada y, si no, en su idioma de gruñidos. */
+  /** Un marrano habla con su actor. Si la frase no está grabada, un gruñido corto: nada de imitar el habla. */
   say(text: string, nation: NationId, seed: number, at: Spot | null = null): void {
     const { ctx } = this; if (!ctx || ctx.state !== 'running' || settings.voice < 0.02) return;
-    const now = ctx.currentTime; if (now < this.speaking) { this.play('oink', { v: 0.5, at, bus: 'voz', rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
-    const acted = recorded(nation, text), key = acted ? `${nation}${text}` : `${nation}${seed % 97}${text}`; let p = this.phrases.get(key);
-    if (!p) { p = this.phrase(text, nation, seed); this.phrases.set(key, p); if (this.phrases.size > 40) for (const k of this.phrases.keys()) if (!k.startsWith('m_')) { this.phrases.delete(k); break; } }
-    this.speaking = now + 0.6; const turn = this.hushed;
-    p.then((b) => { if (turn !== this.hushed) return; const rate = acted ? 0.93 + ((seed * 0.618) % 1) * 0.17 : 1, secs = b.duration / rate; this.speaking = ctx.currentTime + secs; this.hold(0.5, secs); const s = at ? this.place(at, 24) : null; this.talk = this.shoot(b, ctx.currentTime, 0.95 * Math.max(0.35, s?.v ?? 1), rate, s && { ...s, cut: Math.max(5000, s.cut) }, this.voiceBus); }).catch(() => undefined);
+    if (ctx.currentTime < this.speaking || !recorded(nation, text)) { this.play('oink', { v: 0.5, at, bus: 'voz', gap: 0.5, rate: 0.9 + ((seed * 0.37) % 1) * 0.3 }); return; }
+    // Cada marrano, su tono; poco, que si no la voz deja de sonar natural.
+    this.act(text, nation, 0.97 + ((seed * 0.618) % 1) * 0.08, at);
   }
-  private async phrase(text: string, nation: NationId, seed: number): Promise<AudioBuffer> {
-    const actor = this.ctx && await clip(this.ctx, nation, text).catch(() => null); if (actor) return level(actor, { peak: 0.85 });
-    const probe = new OfflineAudioContext(1, 1, FX_RATE), r = new Rng(hashString(text) + seed), secs = babble(new Synth(probe, probe.destination, r), text, nation, seed, true), ctx = new OfflineAudioContext(1, Math.ceil((secs + 0.15) * FX_RATE), FX_RATE), g = ctx.createGain(); g.gain.value = 0.5; g.connect(ctx.destination);
-    babble(new Synth(ctx, g, new Rng(hashString(text) + seed)), text, nation, seed); return level(await ctx.startRendering(), { peak: 0.8 });
+  /** Locutor o personaje fuera de escena: solo se oye si está grabado. */
+  narrate(text: string, who: string): void { if (this.ctx?.state === 'running' && settings.voice >= 0.02 && recorded(who, text)) this.act(text, who, 1, null); }
+  private act(text: string, who: string, rate: number, at: Spot | null): void {
+    const ctx = this.ctx!, key = `${who}:${text}`; let p = this.phrases.get(key);
+    if (!p) { p = clip(ctx, who, text).then((b) => level(b, { peak: 0.85 })); this.phrases.set(key, p); if (this.phrases.size > 40) for (const k of this.phrases.keys()) if (!k.startsWith('m_')) { this.phrases.delete(k); break; } }
+    this.speaking = ctx.currentTime + 0.6; const turn = this.hushed;
+    p.then((b) => { if (turn !== this.hushed) return; const secs = b.duration / rate; this.speaking = ctx.currentTime + secs; this.hold(0.5, secs); const s = at ? this.place(at, 24) : null; this.talk = this.shoot(b, ctx.currentTime, 0.95 * Math.max(0.35, s?.v ?? 1), rate, s && { ...s, cut: Math.max(5000, s.cut) }, this.voiceBus); }).catch(() => undefined);
   }
-  /** Locutor o personaje fuera de escena. */
-  narrate(text: string, who: string): void { this.say(text.length > 90 ? text.slice(0, 80) : text, who === 'lobo' ? 'lobos' : 'espana', who === 'morcon' ? 5 : who === 'locutor' ? 2 : 3); }
   /** Sonido de fondo de una página: el proyector del noticiario. */
   ambient: FxId | null = null;
   hushVoices(): void { this.speaking = 0; this.hushed++; try { this.talk?.stop(); } catch { /* ya había acabado */ } this.talk = null; }

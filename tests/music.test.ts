@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { FX, FX_IDS } from '../src/audio/fx';
 import { chords, midi, parse } from '../src/audio/score';
 import { SONGS } from '../src/audio/songs';
-import { syllables } from '../src/audio/voice';
 import { NATION_IDS } from '../src/data/nations';
 
 describe('partituras', () => {
@@ -28,11 +27,4 @@ describe('partituras', () => {
   });
   it('cada país tiene himno y sintonía', () => { for (const n of NATION_IDS) { expect(SONGS[`h_${n}`]).toBeDefined(); expect(SONGS[`m_${n}`]).toBeDefined(); } });
   it('los efectos caben en su duración', () => { for (const id of FX_IDS) { expect(FX[id].d).toBeGreaterThan(0.05); expect(FX[id].d).toBeLessThan(10); } });
-});
-
-describe('habla', () => {
-  it('parte las frases en sílabas', () => {
-    expect(syllables('¡Que viene el queso!').map((s) => s.on + s.v)).toEqual(['ke', 'vie', 'ne', 'e', 'ke', 'so']);
-    expect(syllables('¿Quién anda ahí?').at(-1)!.end).toBe('?'); expect(syllables('…')).toEqual([]);
-  });
 });
